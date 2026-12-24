@@ -2,101 +2,80 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import AIVideoAgent from './AIVideoAgent';
 import VoiceAssistant from './VoiceAssistant';
+import { Project } from '../types';
 import { Video, Headphones, MessageSquare, ChevronUp } from 'lucide-react';
 
 interface AIAssistantButtonProps {
-  projectData?: any;
+  projectData?: Project;
   context?: string;
 }
 
-const AIAssistantButton: React.FC<AIAssistantButtonProps> = ({ 
-  projectData, 
-  context = 'general' 
-}) => {
+const AIAssistantButton: React.FC<AIAssistantButtonProps> = ({ projectData, context = 'general' }) => {
   const [showMenu, setShowMenu] = useState(false);
   const [showVideoAgent, setShowVideoAgent] = useState(false);
   const [showVoiceAssistant, setShowVoiceAssistant] = useState(false);
 
-  const assistantOptions = [
+  const options = [
     {
       id: 'video',
-      label: 'Video Assistant',
-      description: 'AI video agent with real-time conversation',
+      label: 'AI Briefing Agent',
+      description: 'Animated presenter with live project context',
       icon: <Video className="h-5 w-5" />,
       color: 'from-purple-600 to-pink-600',
       onClick: () => {
         setShowVideoAgent(true);
         setShowMenu(false);
-      }
+      },
     },
     {
       id: 'voice',
       label: 'Voice Assistant',
-      description: 'Voice-only AI assistant with natural speech',
+      description: 'Speak or type questions backed by SQLite',
       icon: <Headphones className="h-5 w-5" />,
-      color: 'from-green-600 to-blue-600',
+      color: 'from-emerald-600 to-blue-600',
       onClick: () => {
         setShowVoiceAssistant(true);
         setShowMenu(false);
-      }
-    }
+      },
+    },
   ];
 
   return (
     <>
       <div className="fixed bottom-6 right-6 z-40">
-        {/* Menu Options */}
         {showMenu && (
           <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.9 }}
+            initial={{ opacity: 0, y: 16, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.9 }}
-            className="mb-4 space-y-3"
+            className="mb-3 space-y-2.5"
           >
-            {assistantOptions.map((option) => (
-              <motion.button
-                key={option.id}
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.1 }}
-                onClick={option.onClick}
-                className={`flex items-center space-x-3 bg-gradient-to-r ${option.color} text-white px-4 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 group`}
+            {options.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={opt.onClick}
+                className={`flex items-center space-x-3 bg-gradient-to-r ${opt.color} text-white px-4 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all w-full text-left`}
               >
-                <div className="bg-white/20 p-2 rounded-lg">
-                  {option.icon}
+                <div className="bg-white/20 p-2 rounded-lg">{opt.icon}</div>
+                <div>
+                  <p className="font-semibold text-sm">{opt.label}</p>
+                  <p className="text-xs opacity-90">{opt.description}</p>
                 </div>
-                <div className="text-left">
-                  <p className="font-semibold text-sm">{option.label}</p>
-                  <p className="text-xs opacity-90">{option.description}</p>
-                </div>
-              </motion.button>
+              </button>
             ))}
           </motion.div>
         )}
 
-        {/* Main Button */}
         <motion.button
-          onClick={() => setShowMenu(!showMenu)}
-          className={`bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 ${
-            showMenu ? 'rotate-180' : ''
-          }`}
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.9 }}
+          onClick={() => setShowMenu((v) => !v)}
+          className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-full shadow-lg hover:shadow-xl transition-all relative"
+          whileHover={{ scale: 1.08 }}
+          whileTap={{ scale: 0.94 }}
+          aria-label="Open AI Assistant"
         >
-          {showMenu ? (
-            <ChevronUp className="h-6 w-6" />
-          ) : (
-            <MessageSquare className="h-6 w-6" />
-          )}
+          {showMenu ? <ChevronUp className="h-6 w-6" /> : <MessageSquare className="h-6 w-6" />}
         </motion.button>
-
-        {/* Pulse Animation */}
-        {!showMenu && (
-          <div className="absolute inset-0 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 animate-ping opacity-20" />
-        )}
       </div>
 
-      {/* AI Assistants */}
       <AIVideoAgent
         isOpen={showVideoAgent}
         onClose={() => setShowVideoAgent(false)}

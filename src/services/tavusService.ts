@@ -1,5 +1,3 @@
-import { supabase } from './supabase';
-
 export interface TavusVideoOptions {
   script: string;
   replicaId?: string;

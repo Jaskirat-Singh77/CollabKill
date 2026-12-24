@@ -1,20 +1,14 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { supabase } from '../services/supabase';
-
-interface User {
-  id: string;
-  email: string;
-  name: string;
-  role: 'student' | 'professor';
-  avatar?: string;
-}
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { api, getAuthToken, setAuthToken } from '../services/api';
+import { User } from '../types';
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, password: string, role: 'student' | 'professor') => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, name: string, role: 'student' | 'professor') => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   isLoading: boolean;
+  isInitializing: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -27,40 +21,37 @@ export const useAuth = () => {
   return context;
 };
 
-interface AuthProviderProps {
-  children: ReactNode;
-}
-
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
+export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isInitializing, setIsInitializing] = useState(true);
 
-  const login = async (email: string, password: string, role: 'student' | 'professor') => {
+  useEffect(() => {
+    const restoreSession = async () => {
+      const token = getAuthToken();
+      if (!token) {
+        setIsInitializing(false);
+        return;
+      }
+      try {
+        const { user: currentUser } = await api.me();
+        setUser(currentUser);
+      } catch {
+        setAuthToken(null);
+        setUser(null);
+      } finally {
+        setIsInitializing(false);
+      }
+    };
+    restoreSession();
+  }, []);
+
+  const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
-      // Only attempt to sign in
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password
-      });
-
-      if (error) {
-        throw new Error('Invalid login credentials. Please check your email and password.');
-      }
-
-      if (data.user) {
-        const loggedInUser: User = {
-          id: data.user.id,
-          email: data.user.email || email,
-          name: data.user.user_metadata?.name || email.split('@')[0],
-          role: data.user.user_metadata?.role || role,
-          avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}`
-        };
-        setUser(loggedInUser);
-      }
-    } catch (error) {
-      console.error('Authentication error:', error);
-      throw error;
+      const { token, user: loggedInUser } = await api.login(email, password);
+      setAuthToken(token);
+      setUser(loggedInUser);
     } finally {
       setIsLoading(false);
     }
@@ -69,34 +60,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const signup = async (email: string, password: string, name: string, role: 'student' | 'professor') => {
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            role: role,
-            name: name
-          }
-        }
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      if (data.user) {
-        const newUser: User = {
-          id: data.user.id,
-          email: data.user.email || email,
-          name: data.user.user_metadata?.name || name,
-          role: data.user.user_metadata?.role || role,
-          avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}`
-        };
-        setUser(newUser);
-      }
-    } catch (error) {
-      console.error('Signup error:', error);
-      throw error;
+      const { token, user: newUser } = await api.signup(email, password, name, role);
+      setAuthToken(token);
+      setUser(newUser);
     } finally {
       setIsLoading(false);
     }
@@ -104,53 +70,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const logout = async () => {
     try {
-      await supabase.auth.signOut();
-    } catch (error) {
-      console.error('Logout error:', error);
+      if (getAuthToken()) {
+        await api.logout();
+      }
+    } catch {
+      // ignore logout network errors
     } finally {
+      setAuthToken(null);
       setUser(null);
     }
   };
 
-  // Check for existing session on mount
-  React.useEffect(() => {
-    const getSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        const existingUser: User = {
-          id: session.user.id,
-          email: session.user.email || '',
-          name: session.user.user_metadata?.name || session.user.email?.split('@')[0] || 'User',
-          role: session.user.user_metadata?.role || 'student',
-          avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${session.user.email}`
-        };
-        setUser(existingUser);
-      }
-    };
-
-    getSession();
-
-    // Listen for auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session?.user) {
-        const sessionUser: User = {
-          id: session.user.id,
-          email: session.user.email || '',
-          name: session.user.user_metadata?.name || session.user.email?.split('@')[0] || 'User',
-          role: session.user.user_metadata?.role || 'student',
-          avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${session.user.email}`
-        };
-        setUser(sessionUser);
-      } else {
-        setUser(null);
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
   return (
-    <AuthContext.Provider value={{ user, login, signup, logout, isLoading }}>
+    <AuthContext.Provider value={{ user, login, signup, logout, isLoading, isInitializing }}>
       {children}
     </AuthContext.Provider>
   );

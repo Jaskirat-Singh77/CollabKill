@@ -1,220 +1,117 @@
-# CollabKill - AI-Powered Group Project Tracker
+# CollabKill — Fair Group Project Collaboration & Analytics
 
-CollabKill is a comprehensive platform designed to ensure fair collaboration in university group projects. It uses AI-powered features to track real contributions, eliminate free-riders, and provide intelligent insights for better team coordination.
+CollabKill is a full-stack, showcase-ready platform for ensuring fair collaboration in university group projects. It ships with a **self-contained Node.js + Express backend and persistent SQLite database** (`node:sqlite`), realistic demo data, live contribution recalculation, analytics, peer feedback, collaboration tools, and voice-enabled AI assistants — **with zero required external API keys or cloud setup**.
 
-## 🚀 Features
+---
 
-### Core Features
-- **Real-time Project Tracking**: Monitor project progress, tasks, and team contributions
-- **AI-Powered Analytics**: Get insights into team performance and collaboration patterns
-- **Fair Contribution Tracking**: Automatic integration with development tools to track real work
-- **Anonymous Feedback System**: Collect honest feedback from team members
-- **Comprehensive Reporting**: Generate detailed reports with AI-powered video summaries
+## ✨ Key Features
 
-### AI & Voice Features
-- **Tavus AI Video Agents**: Real-time conversational AI video assistants for project guidance
-- **ElevenLabs Voice AI**: Natural voice interactions and AI-generated audio responses
-- **Smart Nudging System**: AI-powered reminders and motivation messages
-- **Voice-Activated Commands**: Control the platform using voice commands
+### Independent Backend & Database
+- **Built-in SQLite (`node:sqlite`)** stored persistently at `server/data/collabkill.db` (WAL mode + foreign keys).
+- **Salted `scrypt` password hashing** & persistent server-side session tokens.
+- **Automatic realistic seed data** (3 projects, 5 accounts, tasks, sticky notes, chat history, shared specs, anonymous feedback, voice notes, AI nudges, and activity audit logs).
+- **Dynamic contribution engine**: adding, editing, deleting, or completing tasks automatically recalculates every member's tasks completed, hours logged, and weighted contribution share in SQLite.
 
-### Collaboration Tools
-- **Live Whiteboard**: Collaborative drawing and brainstorming space
-- **Real-time Chat**: Team communication with voice message support
-- **Video Conferencing**: Integrated video calls for team meetings
-- **Document Collaboration**: Real-time document editing and sharing
+### Project & Team Management
+- **Authentication (`/auth`)**: Sign up / sign in as Student or Professor, plus **one-click Demo Login** buttons.
+- **Dashboard (`/dashboard`)**: Live stats, Active / Completed / Archived / All filter tabs, instant search, and a **Portfolio Analytics** modal powered by Recharts.
+- **Create Project (`/project/new`)**: Full wizard for title, description, deadline, customizable phases, and initial team members.
+- **Project Workspace (`/project/:id`)**:
+  - **Overview**: Interactive phase switcher, project completion/archive/delete controls, and live activity feed.
+  - **Tasks**: 3-column Kanban board (`To Do` → `In Progress` → `Completed`), task creation/editing, hours logging, tags, priority badges, search & assignee filter.
+  - **Team**: Contribution share breakdown with balance badges (*Balanced*, *Needs Support*, *High Load*), add/remove members, and direct AI nudge actions.
+  - **AI Insights**: Real-time health score, overdue task detection, workload imbalance alerts, strengths, recommendations, and one-click AI nudges.
 
-## 🛠 Technology Stack
+### Collaboration Suite (`/collaborate/:id`)
+- **Persistent Whiteboard**: Draggable sticky notes with inline editing, 4 colors, and automatic position saving.
+- **Team Chat**: Persisted chat with auto-scroll and periodic live refresh.
+- **Shared Document**: Editable Markdown-friendly specification doc with preview toggle, author, and timestamp tracking.
+- **Voice Notes & AI Nudges**: Real browser `MediaRecorder` recording (with spoken text-memo fallback), nudge generator, acknowledgment tracking, and browser speech synthesis playback.
 
-### Frontend
-- **React 18** with TypeScript
-- **Tailwind CSS** for styling
-- **Framer Motion** for animations
-- **Recharts** for data visualization
-- **React Router** for navigation
+### Reporting & AI Assistants (`/reports/:id`)
+- **Team Report**: Contribution bar chart, hours pie chart, and individual grading cards.
+- **Member Report**: Dynamic member selector showing assigned tasks, hours, and share.
+- **Anonymous Feedback**: Live peer ratings and comments plus an anonymous submission form (sender identity is intentionally never stored).
+- **Timeline**: Task pipeline bar chart and live phase progression.
+- **Interactive Video Summary & PDF Export**: Generates a slide-by-slide animated summary deck with Web Speech narration and snapshot history (plus one-click PDF export via `html2pdf.js`). Automatically uses Tavus if `TAVUS_API_KEY` is configured on the server.
+- **AI Briefing Agent & Voice Assistant**: Floating assistants backed by `/api/assistant/chat` answering real questions about progress, fairness, overdue tasks, and nudges using live SQLite metrics. Speaks responses aloud using server-proxied ElevenLabs TTS (when `ELEVENLABS_API_KEY` is set) or browser Web Speech Synthesis automatically.
 
-### Backend & Database
-- **Supabase** for backend services, authentication, and database
-- **PostgreSQL** with Row Level Security (RLS)
-- **Real-time subscriptions** for live updates
+---
 
-### AI & Voice Services
-- **Tavus API** for AI video generation and conversational agents
-- **ElevenLabs API** for text-to-speech and voice synthesis
-- **Web Speech API** for speech recognition
+## 🚀 Quick Start (Zero Config)
 
-### Deployment
-- **Netlify** for frontend deployment
-- **Supabase Edge Functions** for serverless backend logic
+**Prerequisite:** Node.js 22+ (uses built-in `node:sqlite`).
+
+```bash
+npm install
+npm run dev
+```
+
+That starts both services together:
+- **Frontend (Vite):** `http://localhost:5173`
+- **Backend + SQLite API:** `http://localhost:3001` (proxied automatically via `/api`)
+
+### Demo Accounts (pre-seeded)
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| **Student** | `alice@university.edu` | `password123` |
+| **Professor** | `prof.miller@university.edu` | `password123` |
+| Teammate | `bob@university.edu` | `password123` |
+| Teammate | `charlie@university.edu` | `password123` |
+| Teammate | `diana@university.edu` | `password123` |
+
+### Production Build & Single-Server Run
+```bash
+npm run build
+npm start
+```
+The Express server serves the built `dist/` frontend and `/api/*` endpoints from `http://localhost:3001`.
+
+---
+
+## 🔌 Optional External AI Environment Variables (Server-Side)
+
+Keep keys off the client — set these in your server environment only if you want cloud AI voices/videos:
+
+```env
+PORT=3001
+ELEVENLABS_API_KEY=your_elevenlabs_key   # Upgrades TTS from browser voice to ElevenLabs
+TAVUS_API_KEY=your_tavus_key             # Upgrades interactive summary to Tavus video
+TAVUS_REPLICA_ID=r783537ef5              # Optional custom replica ID
+```
+
+---
 
 ## 🏗 Project Structure
 
 ```
+server/
+├── db.js                  # SQLite schema, password hashing, contribution engine & seed data
+├── index.js               # Express REST API, auth middleware, insights, AI chat & static serving
+└── data/collabkill.db     # Auto-created persistent SQLite database
 src/
-├── components/           # Reusable UI components
-│   ├── AIVideoAgent.tsx     # Tavus AI video assistant
-│   ├── VoiceAssistant.tsx   # ElevenLabs voice assistant
-│   ├── AIAssistantButton.tsx # AI assistant launcher
-│   └── ProtectedRoute.tsx   # Route protection
-├── contexts/            # React contexts for state management
-│   ├── AuthContext.tsx      # Authentication state
-│   └── ProjectContext.tsx   # Project data management
-├── pages/               # Main application pages
-│   ├── LandingPage.tsx      # Marketing landing page
-│   ├── AuthPage.tsx         # Login/signup
-│   ├── Dashboard.tsx        # Main dashboard
-│   ├── ProjectDetails.tsx   # Project management
-│   ├── Reports.tsx          # Analytics and reporting
-│   └── Collaborate.tsx      # Collaboration tools
-├── services/            # External service integrations
-│   ├── supabase.ts          # Supabase client
-│   ├── tavusService.ts      # Tavus AI integration
-│   ├── elevenlabsService.ts # ElevenLabs voice AI
-│   ├── speechRecognitionService.ts # Speech recognition
-│   └── videoService.ts      # Video generation
-└── supabase/
-    ├── functions/           # Edge functions
-    │   ├── generate-video/     # AI video generation
-    │   └── ai-nudge/          # Smart nudging system
-    └── migrations/          # Database schema
+├── types.ts               # Shared TypeScript interfaces
+├── services/
+│   ├── api.ts             # Typed REST API client
+│   ├── speechSynthesisService.ts # Server ElevenLabs proxy + Web Speech fallback
+│   └── speechRecognitionService.ts
+├── contexts/
+│   ├── AuthContext.tsx    # Session auth against /api/auth/*
+│   ├── ProjectContext.tsx # Live CRUD against /api/projects/*
+│   └── ToastContext.tsx   # Toast notifications
+├── components/
+│   ├── AIAssistantButton.tsx
+│   ├── AIVideoAgent.tsx   # Animated briefing presenter
+│   ├── VoiceAssistant.tsx # Voice/text SQLite-aware assistant
+│   └── ProtectedRoute.tsx
+└── pages/
+    ├── LandingPage.tsx
+    ├── AuthPage.tsx
+    ├── Dashboard.tsx
+    ├── CreateProject.tsx
+    ├── ProjectDetails.tsx
+    ├── Reports.tsx
+    └── Collaborate.tsx
 ```
 
-## 🚀 Getting Started
-
-### Prerequisites
-- Node.js 18+ 
-- npm or yarn
-- Supabase account
-- Tavus API account (for AI video features)
-- ElevenLabs API account (for voice features)
-
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd collabkill-platform
-   ```
-
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
-
-3. **Set up environment variables**
-   Create a `.env` file in the root directory:
-   ```env
-   VITE_SUPABASE_URL=your_supabase_project_url
-   VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-   VITE_TAVUS_API_KEY=your_tavus_api_key
-   VITE_ELEVENLABS_API_KEY=your_elevenlabs_api_key
-   ```
-
-4. **Set up Supabase**
-   - Create a new Supabase project
-   - Run the migrations in the `supabase/migrations` folder
-   - Configure authentication settings
-   - Deploy the edge functions
-
-5. **Start the development server**
-   ```bash
-   npm run dev
-   ```
-
-### Deployment
-
-#### Deploy to Netlify
-
-1. **Build the project**
-   ```bash
-   npm run build
-   ```
-
-2. **Deploy to Netlify**
-   - Connect your repository to Netlify
-   - Set environment variables in Netlify dashboard
-   - Deploy using the `netlify.toml` configuration
-
-3. **Configure Supabase Edge Functions**
-   - Deploy functions to Supabase
-   - Update function URLs in your environment variables
-
-## 🔧 Configuration
-
-### Supabase Setup
-
-1. **Database Schema**: Run all migrations in order
-2. **Authentication**: Enable email/password authentication
-3. **Row Level Security**: Policies are automatically created via migrations
-4. **Edge Functions**: Deploy functions for AI features
-
-### API Keys Setup
-
-1. **Tavus API**: 
-   - Sign up at [Tavus](https://tavus.io)
-   - Get your API key from the dashboard
-   - Configure replica IDs for your AI avatars
-
-2. **ElevenLabs API**:
-   - Sign up at [ElevenLabs](https://elevenlabs.io)
-   - Get your API key
-   - Choose voice IDs for your AI assistants
-
-## 🎯 Key Features Explained
-
-### AI Video Agents (Tavus Integration)
-- Real-time conversational AI avatars
-- Project-specific context and guidance
-- Video generation for project summaries
-- Interactive voice and video communication
-
-### Voice AI (ElevenLabs Integration)
-- Natural text-to-speech conversion
-- Multiple voice options and settings
-- Voice-activated commands
-- AI-generated audio responses
-
-### Smart Collaboration
-- Real-time whiteboard with sticky notes
-- Live chat with voice messages
-- Document collaboration
-- Video conferencing integration
-
-### Analytics & Reporting
-- Contribution tracking and visualization
-- AI-powered insights and recommendations
-- Anonymous feedback collection
-- PDF and video report generation
-
-## 🔒 Security & Privacy
-
-- **Row Level Security**: Database-level access control
-- **Authentication**: Secure user authentication via Supabase
-- **Data Privacy**: Anonymous feedback system
-- **CORS Protection**: Proper cross-origin resource sharing setup
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🆘 Support
-
-For support, email support@collabkill.com or join our Discord community.
-
-## 🙏 Acknowledgments
-
-- **Tavus** for AI video technology
-- **ElevenLabs** for voice AI capabilities
-- **Supabase** for backend infrastructure
-- **Netlify** for deployment platform
-
----
-
-Built with ❤️ for fair collaboration in education.
+Legacy Supabase migrations and edge functions remain under `supabase/` for optional reference.

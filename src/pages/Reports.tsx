@@ -1,15 +1,18 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { useProject } from '../contexts/ProjectContext';
-import { VideoService, VideoGenerationOptions } from '../services/videoService';
+import { motion, AnimatePresence } from 'framer-motion';
 import html2pdf from 'html2pdf.js';
-import { 
-  ArrowLeft, 
-  Download, 
-  BarChart3, 
-  PieChart, 
-  Clock, 
+import { useProject } from '../contexts/ProjectContext';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { api } from '../services/api';
+import { speakText, stopSpeaking } from '../services/speechSynthesisService';
+import { AnonymousFeedback, ReportSnapshot } from '../types';
+import {
+  ArrowLeft,
+  Download,
+  BarChart3,
+  Clock,
   Users,
   Calendar,
   TrendingUp,
@@ -18,46 +21,118 @@ import {
   Video,
   FileText,
   Play,
+  Square,
   Loader,
-  CheckCircle,
-  AlertCircle
+  ChevronLeft,
+  ChevronRight,
+  Volume2,
+  Send,
+  Sparkles,
 } from 'lucide-react';
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
   ResponsiveContainer,
   PieChart as RechartsPieChart,
   Pie,
   Cell,
-  LineChart,
-  Line,
-  Area,
-  AreaChart
 } from 'recharts';
+
+const RAMP_COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#14B8A6'];
 
 const Reports = () => {
   const { id } = useParams();
   const { projects } = useProject();
-  const [activeReport, setActiveReport] = useState('team');
-  const [isGeneratingVideo, setIsGeneratingVideo] = useState(false);
-  const [generatedVideoUrl, setGeneratedVideoUrl] = useState<string | null>(null);
-  const [videoGenerationError, setVideoGenerationError] = useState<string | null>(null);
-  const [videoGenerationProgress, setVideoGenerationProgress] = useState(0);
+  const { user } = useAuth();
+  const { showToast } = useToast();
+
+  const [activeReport, setActiveReport] = useState<'team' | 'personal' | 'feedback' | 'timeline' | 'video'>('team');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('');
+  const [feedbackList, setFeedbackList] = useState<AnonymousFeedback[]>([]);
+  const [summaries, setSummaries] = useState<ReportSnapshot[]>([]);
+  const [activeSnapshot, setActiveSnapshot] = useState<ReportSnapshot | null>(null);
+  const [currentSlide, setCurrentSlide] = useState(0);
+  const [isPlayingSlides, setIsPlayingSlides] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  // Anonymous feedback submission form
+  const [feedbackForm, setFeedbackForm] = useState({
+    targetMemberName: 'Team',
+    category: 'Collaboration',
+    rating: 5,
+    comment: '',
+  });
+  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
+
   const reportContentRef = useRef<HTMLDivElement>(null);
-  
-  const project = projects.find(p => p.id === id);
-  
+  const slideTimerRef = useRef<number | null>(null);
+
+  const project = projects.find((p) => p.id === id);
+
+  const loadReportExtras = useCallback(async () => {
+    if (!id) return;
+    try {
+      const [fbRes, sumRes] = await Promise.all([api.listFeedback(id), api.listSummaries(id)]);
+      setFeedbackList(fbRes.feedback);
+      setSummaries(sumRes.summaries);
+      if (sumRes.summaries.length > 0 && !activeSnapshot) {
+        setActiveSnapshot(sumRes.summaries[0]);
+      }
+    } catch {
+      // ignore initial error
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadReportExtras();
+  }, [loadReportExtras]);
+
+  useEffect(() => {
+    if (!project) return;
+    if (!selectedMemberId) {
+      const mine = project.members.find((m) => m.email.toLowerCase() === user?.email.toLowerCase());
+      setSelectedMemberId(mine?.id || project.members[0]?.id || '');
+    }
+  }, [project, user, selectedMemberId]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      if (slideTimerRef.current) window.clearInterval(slideTimerRef.current);
+    };
+  }, []);
+
+  const contributionData = useMemo(() => {
+    if (!project) return [];
+    return project.members.map((m) => ({
+      name: m.name.split(' ')[0],
+      fullName: m.name,
+      contribution: m.contributionPercentage,
+      tasks: m.tasksCompleted,
+      hours: m.hoursLogged,
+    }));
+  }, [project]);
+
+  const taskStatusData = useMemo(() => {
+    if (!project) return [];
+    return [
+      { status: 'To Do', count: project.tasks.filter((t) => t.status === 'todo').length },
+      { status: 'In Progress', count: project.tasks.filter((t) => t.status === 'in-progress').length },
+      { status: 'Completed', count: project.tasks.filter((t) => t.status === 'completed').length },
+    ];
+  }, [project]);
+
   if (!project) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold text-gray-800 mb-4">Project not found</h2>
-          <Link to="/dashboard" className="text-blue-600 hover:text-blue-700">
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center p-4">
+        <div className="text-center bg-white p-8 rounded-2xl shadow-lg">
+          <h2 className="text-2xl font-bold text-gray-800 mb-3">Project not found</h2>
+          <Link to="/dashboard" className="text-blue-600 font-medium hover:underline">
             Back to Dashboard
           </Link>
         </div>
@@ -65,433 +140,218 @@ const Reports = () => {
     );
   }
 
-  // Utility function to check if a string is a valid UUID
-  const isValidUUID = (str: string): boolean => {
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    return uuidRegex.test(str);
-  };
-
-  // Check if this is a mock project (not saved in database)
-  const isMockProject = !isValidUUID(project.id);
-
-  // Prepare chart data
-  const contributionData = project.members.map(member => ({
-    name: member.name,
-    contribution: member.contributionPercentage,
-    tasks: member.tasksCompleted,
-    hours: member.hoursLogged
-  }));
-
-  const RAMP_COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444'];
-
-  // Activity timeline data (mock)
-  const timelineData = [
-    { week: 'Week 1', Alice: 12, Bob: 8, Charlie: 10, Diana: 3 },
-    { week: 'Week 2', Alice: 15, Bob: 12, Charlie: 8, Diana: 4 },
-    { week: 'Week 3', Alice: 18, Bob: 15, Charlie: 12, Diana: 6 },
-    { week: 'Week 4', Alice: 20, Bob: 18, Charlie: 15, Diana: 8 },
-  ];
-
-  const feedbackData = [
-    {
-      id: 1,
-      member: 'Anonymous',
-      rating: 5,
-      comment: 'Alice has been exceptional in leading the UI development. Always available to help and very responsive.',
-      category: 'Leadership'
-    },
-    {
-      id: 2,
-      member: 'Anonymous',
-      rating: 4,
-      comment: 'Bob\'s backend work is solid and well-documented. Could improve on communication during standups.',
-      category: 'Technical Skills'
-    },
-    {
-      id: 3,
-      member: 'Anonymous',
-      rating: 4,
-      comment: 'Charlie\'s designs are creative and user-friendly. Great attention to detail in the mockups.',
-      category: 'Creativity'
-    },
-    {
-      id: 4,
-      member: 'Anonymous',
-      rating: 2,
-      comment: 'Diana needs to be more proactive in taking on tasks. Often waits for assignments rather than volunteering.',
-      category: 'Initiative'
-    }
-  ];
+  const selectedMember = project.members.find((m) => m.id === selectedMemberId) || project.members[0];
+  const selectedMemberTasks = project.tasks.filter((t) => t.assignedTo === selectedMember?.id);
+  const totalHours = Math.round(project.members.reduce((acc, m) => acc + m.hoursLogged, 0) * 10) / 10;
+  const completedCount = project.tasks.filter((t) => t.status === 'completed').length;
+  const avgContribution = project.members.length
+    ? Math.round(project.members.reduce((acc, m) => acc + m.contributionPercentage, 0) / project.members.length)
+    : 0;
+  const avgRating = feedbackList.length
+    ? (feedbackList.reduce((acc, f) => acc + f.rating, 0) / feedbackList.length).toFixed(1)
+    : '—';
 
   const handleExportPdf = async () => {
     if (!reportContentRef.current) return;
-
     setIsExportingPdf(true);
-    
     try {
-      const element = reportContentRef.current;
-      
-      const opt = {
-        margin: [0.5, 0.5, 0.5, 0.5],
-        filename: `${project.title}-report-${new Date().toISOString().split('T')[0]}.pdf`,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { 
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-          scrollX: 0,
-          scrollY: 0
-        },
-        jsPDF: { 
-          unit: 'in', 
-          format: 'a4', 
-          orientation: 'portrait',
-          compress: true
-        },
-        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
-      };
-
-      await html2pdf().set(opt).from(element).save();
-    } catch (error) {
-      console.error('PDF export failed:', error);
-      alert('Failed to export PDF. Please try again.');
+      await html2pdf()
+        .set({
+          margin: [0.4, 0.4, 0.4, 0.4],
+          filename: `${project.title.replace(/\s+/g, '-')}-report-${new Date().toISOString().split('T')[0]}.pdf`,
+          image: { type: 'jpeg', quality: 0.96 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+          jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' },
+        })
+        .from(reportContentRef.current)
+        .save();
+      showToast('PDF report downloaded!', 'success');
+    } catch {
+      showToast('Failed to export PDF', 'error');
     } finally {
       setIsExportingPdf(false);
     }
   };
 
-  const handleGenerateVideo = async () => {
-    // Check if this is a mock project
-    if (isMockProject) {
-      setVideoGenerationError(
-        'Video generation is only available for projects saved to the database. This appears to be a demo project.'
-      );
-      return;
-    }
-
-    setIsGeneratingVideo(true);
-    setVideoGenerationError(null);
-    setVideoGenerationProgress(0);
-
+  const handleGenerateSummary = async () => {
+    setIsGenerating(true);
     try {
-      // Simulate progress updates
-      const progressInterval = setInterval(() => {
-        setVideoGenerationProgress(prev => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return 90;
-          }
-          return prev + Math.random() * 15;
-        });
-      }, 500);
-
-      const options: VideoGenerationOptions = {
-        includeTimeline: true,
-        includeFeedback: true,
-        includeContributions: true
-      };
-
-      const result = await VideoService.generateVideo(project.id, options);
-
-      clearInterval(progressInterval);
-      setVideoGenerationProgress(100);
-
-      if (result.success && result.videoUrl) {
-        setGeneratedVideoUrl(result.videoUrl);
-      } else {
-        throw new Error(result.error || 'Failed to generate video');
-      }
-
-    } catch (error) {
-      console.error('Video generation failed:', error);
-      setVideoGenerationError(
-        error instanceof Error ? error.message : 'Failed to generate video. Please try again.'
+      const { snapshot } = await api.generateSummary(project.id);
+      setActiveSnapshot(snapshot);
+      setSummaries((prev) => [snapshot, ...prev]);
+      setCurrentSlide(0);
+      setActiveReport('video');
+      showToast(
+        snapshot.mode === 'tavus' ? 'Tavus AI video generated!' : 'Interactive summary presentation ready!',
+        'success'
       );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to generate summary', 'error');
     } finally {
-      setIsGeneratingVideo(false);
-      setTimeout(() => setVideoGenerationProgress(0), 2000);
+      setIsGenerating(false);
     }
   };
 
-  const handleDownloadVideo = () => {
-    if (generatedVideoUrl) {
-      // Create a temporary link to download the video
-      const link = document.createElement('a');
-      link.href = generatedVideoUrl;
-      link.download = `${project.title}-summary.mp4`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+  const togglePlayPresentation = () => {
+    if (!activeSnapshot || !activeSnapshot.summary.slides?.length) return;
+    if (isPlayingSlides) {
+      stopSpeaking();
+      if (slideTimerRef.current) window.clearInterval(slideTimerRef.current);
+      setIsPlayingSlides(false);
+      return;
+    }
+
+    setIsPlayingSlides(true);
+    setCurrentSlide(0);
+    speakText(activeSnapshot.script, {
+      rate: 1.0,
+      onEnd: () => {
+        setIsPlayingSlides(false);
+        if (slideTimerRef.current) window.clearInterval(slideTimerRef.current);
+      },
+    });
+
+    slideTimerRef.current = window.setInterval(() => {
+      setCurrentSlide((prev) => {
+        const total = activeSnapshot.summary.slides.length;
+        return prev + 1 < total ? prev + 1 : 0;
+      });
+    }, 5500);
+  };
+
+  const handleSubmitFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!feedbackForm.comment.trim()) return;
+    setIsSubmittingFeedback(true);
+    try {
+      const { feedback } = await api.submitFeedback(project.id, feedbackForm);
+      setFeedbackList((prev) => [feedback, ...prev]);
+      setFeedbackForm({ targetMemberName: 'Team', category: 'Collaboration', rating: 5, comment: '' });
+      showToast('Anonymous feedback submitted — sender identity is never stored.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to submit feedback', 'error');
+    } finally {
+      setIsSubmittingFeedback(false);
     }
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
       {/* Header */}
-      <header className="bg-white/80 backdrop-blur-sm shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between py-4">
-            <div className="flex items-center space-x-4">
-              <Link 
-                to={`/project/${project.id}`}
-                className="text-gray-600 hover:text-gray-800 transition-colors duration-200"
-              >
-                <ArrowLeft className="h-6 w-6" />
-              </Link>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-800">Project Reports</h1>
-                <p className="text-gray-600">{project.title}</p>
-              </div>
+      <header className="bg-white/80 backdrop-blur-sm shadow-sm sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center space-x-3">
+            <Link
+              to={`/project/${project.id}`}
+              className="text-gray-600 hover:text-gray-900 p-1.5 rounded-lg hover:bg-gray-100"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Link>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Project Reports</h1>
+              <p className="text-xs text-gray-500">{project.title}</p>
             </div>
-            
-            <div className="flex items-center space-x-3">
-              <button 
-                onClick={handleExportPdf}
-                disabled={isExportingPdf}
-                className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white px-4 py-2 rounded-lg font-medium hover:from-blue-700 hover:to-emerald-700 transition-all duration-200 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isExportingPdf ? (
-                  <>
-                    <Loader className="h-4 w-4 animate-spin" />
-                    Exporting...
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4" />
-                    Export PDF
-                  </>
-                )}
-              </button>
-              <button 
-                onClick={handleGenerateVideo}
-                disabled={isGeneratingVideo || isMockProject}
-                className={`px-4 py-2 rounded-lg font-medium transition-all duration-200 flex items-center gap-2 ${
-                  isMockProject 
-                    ? 'bg-gray-400 text-white cursor-not-allowed opacity-50' 
-                    : 'bg-gradient-to-r from-purple-600 to-pink-600 text-white hover:from-purple-700 hover:to-pink-700 disabled:opacity-50 disabled:cursor-not-allowed'
-                }`}
-                title={isMockProject ? 'Video generation is only available for saved projects' : ''}
-              >
-                {isGeneratingVideo ? (
-                  <>
-                    <Loader className="h-4 w-4 animate-spin" />
-                    Generating...
-                  </>
-                ) : (
-                  <>
-                    <Video className="h-4 w-4" />
-                    Generate Video
-                  </>
-                )}
-              </button>
-            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleExportPdf}
+              disabled={isExportingPdf}
+              className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:from-blue-700 hover:to-emerald-700 flex items-center gap-1.5 shadow disabled:opacity-50"
+            >
+              {isExportingPdf ? <Loader className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {isExportingPdf ? 'Exporting...' : 'Export PDF'}
+            </button>
+            <button
+              onClick={handleGenerateSummary}
+              disabled={isGenerating}
+              className="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:from-purple-700 hover:to-pink-700 flex items-center gap-1.5 shadow disabled:opacity-50"
+            >
+              {isGenerating ? <Loader className="h-4 w-4 animate-spin" /> : <Video className="h-4 w-4" />}
+              {isGenerating ? 'Generating...' : 'Generate Summary'}
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Video Generation Status */}
-      {(isGeneratingVideo || generatedVideoUrl || videoGenerationError) && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-xl shadow-lg p-6 mb-6"
-          >
-            {isGeneratingVideo && (
-              <div className="text-center">
-                <div className="flex items-center justify-center space-x-3 mb-4">
-                  <Loader className="h-6 w-6 text-purple-600 animate-spin" />
-                  <h3 className="text-lg font-semibold text-gray-800">Generating AI Video Summary</h3>
-                </div>
-                <p className="text-gray-600 mb-4">
-                  Our AI is analyzing your project data and creating a comprehensive video summary...
-                </p>
-                <div className="w-full bg-gray-200 rounded-full h-3 mb-2">
-                  <div 
-                    className="bg-gradient-to-r from-purple-600 to-pink-600 h-3 rounded-full transition-all duration-500"
-                    style={{ width: `${videoGenerationProgress}%` }}
-                  />
-                </div>
-                <p className="text-sm text-gray-500">{Math.round(videoGenerationProgress)}% complete</p>
-              </div>
-            )}
-
-            {generatedVideoUrl && !isGeneratingVideo && (
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center space-x-3">
-                    <CheckCircle className="h-6 w-6 text-green-600" />
-                    <h3 className="text-lg font-semibold text-gray-800">Video Generated Successfully!</h3>
-                  </div>
-                  <button
-                    onClick={handleDownloadVideo}
-                    className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white px-4 py-2 rounded-lg font-medium hover:from-blue-700 hover:to-emerald-700 transition-all duration-200 flex items-center gap-2"
-                  >
-                    <Download className="h-4 w-4" />
-                    Download
-                  </button>
-                </div>
-                <div className="aspect-video bg-gray-100 rounded-lg overflow-hidden">
-                  <iframe
-                    src={generatedVideoUrl}
-                    className="w-full h-full"
-                    frameBorder="0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    title="AI Generated Project Summary"
-                  />
-                </div>
-                <div className="mt-4 p-4 bg-gradient-to-r from-purple-50 to-pink-50 rounded-lg">
-                  <h4 className="font-semibold text-gray-800 mb-2">Video Summary Includes:</h4>
-                  <ul className="text-sm text-gray-600 space-y-1">
-                    <li>• Project timeline and milestone achievements</li>
-                    <li>• Individual contribution breakdowns</li>
-                    <li>• Team collaboration highlights</li>
-                    <li>• Anonymous feedback insights</li>
-                    <li>• AI-powered performance analysis</li>
-                  </ul>
-                </div>
-              </div>
-            )}
-
-            {videoGenerationError && (
-              <div className="text-center">
-                <div className="flex items-center justify-center space-x-3 mb-4">
-                  <AlertCircle className="h-6 w-6 text-red-600" />
-                  <h3 className="text-lg font-semibold text-gray-800">Video Generation Failed</h3>
-                </div>
-                <p className="text-red-600 mb-4">{videoGenerationError}</p>
-                {!isMockProject && (
-                  <button
-                    onClick={handleGenerateVideo}
-                    className="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-4 py-2 rounded-lg font-medium hover:from-purple-700 hover:to-pink-700 transition-all duration-200"
-                  >
-                    Try Again
-                  </button>
-                )}
-              </div>
-            )}
-          </motion.div>
-        </div>
-      )}
-
-      {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Report Navigation */}
-        <div className="flex space-x-1 mb-8">
-          {[
-            { id: 'team', label: 'Team Report', icon: <Users className="h-4 w-4" /> },
-            { id: 'personal', label: 'Personal Report', icon: <FileText className="h-4 w-4" /> },
-            { id: 'feedback', label: 'Anonymous Feedback', icon: <MessageCircle className="h-4 w-4" /> },
-            { id: 'timeline', label: 'Project Timeline', icon: <Calendar className="h-4 w-4" /> },
-            { id: 'video', label: 'Video Summary', icon: <Video className="h-4 w-4" /> }
-          ].map(report => (
+        {/* Report Tabs */}
+        <div className="flex flex-wrap gap-1.5 mb-6 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm w-fit">
+          {(
+            [
+              { id: 'team', label: 'Team Report', icon: <Users className="h-4 w-4" /> },
+              { id: 'personal', label: 'Member Report', icon: <FileText className="h-4 w-4" /> },
+              { id: 'feedback', label: `Feedback (${feedbackList.length})`, icon: <MessageCircle className="h-4 w-4" /> },
+              { id: 'timeline', label: 'Timeline', icon: <Calendar className="h-4 w-4" /> },
+              { id: 'video', label: 'Video Summary', icon: <Video className="h-4 w-4" /> },
+            ] as const
+          ).map((tab) => (
             <button
-              key={report.id}
-              onClick={() => setActiveReport(report.id)}
-              className={`px-4 py-2 rounded-lg font-medium transition-all duration-200 flex items-center gap-2 ${
-                activeReport === report.id
-                  ? 'bg-gradient-to-r from-blue-600 to-emerald-600 text-white shadow-lg'
-                  : 'text-gray-600 hover:bg-gray-100'
+              key={tab.id}
+              onClick={() => setActiveReport(tab.id)}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
+                activeReport === tab.id
+                  ? 'bg-gradient-to-r from-blue-600 to-emerald-600 text-white shadow'
+                  : 'text-gray-600 hover:bg-slate-100'
               }`}
             >
-              {report.icon}
-              {report.label}
+              {tab.icon}
+              {tab.label}
             </button>
           ))}
         </div>
 
-        {/* Report Content - This div will be captured for PDF */}
+        {/* Captured PDF area */}
         <div ref={reportContentRef} className="pdf-content">
-          {/* PDF Header - Only visible in PDF */}
-          <div className="hidden print:block mb-8 text-center border-b pb-4">
-            <h1 className="text-3xl font-bold text-gray-800 mb-2">{project.title}</h1>
-            <h2 className="text-xl text-gray-600 mb-2">Project Report</h2>
-            <p className="text-gray-500">Generated on {new Date().toLocaleDateString()}</p>
-          </div>
-
-          <motion.div
-            key={activeReport}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-          >
+          <motion.div key={activeReport} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
             {activeReport === 'team' && (
               <div className="space-y-6">
-                {/* Summary Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
                   {[
-                    {
-                      title: 'Total Hours',
-                      value: project.members.reduce((acc, m) => acc + m.hoursLogged, 0),
-                      icon: <Clock className="h-6 w-6" />,
-                      color: 'from-blue-500 to-blue-600'
-                    },
-                    {
-                      title: 'Tasks Completed',
-                      value: project.tasks.filter(t => t.status === 'completed').length,
-                      icon: <BarChart3 className="h-6 w-6" />,
-                      color: 'from-green-500 to-green-600'
-                    },
-                    {
-                      title: 'Team Members',
-                      value: project.members.length,
-                      icon: <Users className="h-6 w-6" />,
-                      color: 'from-purple-500 to-purple-600'
-                    },
-                    {
-                      title: 'Avg. Contribution',
-                      value: `${Math.round(project.members.reduce((acc, m) => acc + m.contributionPercentage, 0) / project.members.length)}%`,
-                      icon: <TrendingUp className="h-6 w-6" />,
-                      color: 'from-orange-500 to-orange-600'
-                    }
-                  ].map((stat, index) => (
-                    <div key={index} className="bg-white rounded-xl shadow-lg p-6">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium text-gray-600 mb-1">{stat.title}</p>
-                          <p className="text-3xl font-bold text-gray-800">{stat.value}</p>
-                        </div>
-                        <div className={`bg-gradient-to-r ${stat.color} p-3 rounded-lg`}>
-                          <div className="text-white">{stat.icon}</div>
-                        </div>
+                    { title: 'Total Hours', value: `${totalHours}h`, icon: <Clock className="h-5 w-5" />, color: 'from-blue-500 to-blue-600' },
+                    { title: 'Tasks Completed', value: `${completedCount}/${project.tasks.length}`, icon: <BarChart3 className="h-5 w-5" />, color: 'from-emerald-500 to-emerald-600' },
+                    { title: 'Avg. Rating', value: avgRating, icon: <Star className="h-5 w-5" />, color: 'from-purple-500 to-purple-600' },
+                    { title: 'Avg. Share', value: `${avgContribution}%`, icon: <TrendingUp className="h-5 w-5" />, color: 'from-orange-500 to-orange-600' },
+                  ].map((s) => (
+                    <div key={s.title} className="bg-white rounded-2xl shadow-md p-5 border border-slate-100 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-medium text-gray-500 mb-1">{s.title}</p>
+                        <p className="text-2xl font-bold text-gray-800">{s.value}</p>
                       </div>
+                      <div className={`bg-gradient-to-r ${s.color} p-2.5 rounded-xl text-white`}>{s.icon}</div>
                     </div>
                   ))}
                 </div>
 
-                {/* Charts */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Contribution Bar Chart */}
-                  <div className="bg-white rounded-xl shadow-lg p-6">
-                    <h3 className="text-lg font-semibold text-gray-800 mb-4">Contribution Breakdown</h3>
-                    <ResponsiveContainer width="100%" height={300}>
+                  <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100">
+                    <h3 className="text-base font-bold text-gray-800 mb-4">Contribution Share (%)</h3>
+                    <ResponsiveContainer width="100%" height={280}>
                       <BarChart data={contributionData}>
                         <CartesianGrid strokeDasharray="3 3" />
                         <XAxis dataKey="name" />
-                        <YAxis />
+                        <YAxis domain={[0, 100]} />
                         <Tooltip />
-                        <Bar dataKey="contribution" fill="#3B82F6" />
+                        <Bar dataKey="contribution" fill="#3B82F6" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
 
-                  {/* Hours Distribution Pie Chart */}
-                  <div className="bg-white rounded-xl shadow-lg p-6">
-                    <h3 className="text-lg font-semibold text-gray-800 mb-4">Hours Distribution</h3>
-                    <ResponsiveContainer width="100%" height={300}>
+                  <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100">
+                    <h3 className="text-base font-bold text-gray-800 mb-4">Hours Distribution</h3>
+                    <ResponsiveContainer width="100%" height={280}>
                       <RechartsPieChart>
                         <Pie
                           dataKey="hours"
                           data={contributionData}
+                          nameKey="name"
                           cx="50%"
                           cy="50%"
-                          outerRadius={80}
-                          label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                          outerRadius={88}
+                          label={({ name, percent }) => `${name} ${Math.round((percent || 0) * 100)}%`}
                         >
                           {contributionData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={RAMP_COLORS[index % RAMP_COLORS.length]} />
+                            <Cell key={entry.fullName} fill={RAMP_COLORS[index % RAMP_COLORS.length]} />
                           ))}
                         </Pie>
                         <Tooltip />
@@ -500,42 +360,36 @@ const Reports = () => {
                   </div>
                 </div>
 
-                {/* Detailed Member Analysis */}
-                <div className="bg-white rounded-xl shadow-lg p-6">
-                  <h3 className="text-lg font-semibold text-gray-800 mb-4">Individual Performance Analysis</h3>
-                  <div className="space-y-4">
-                    {project.members.map((member, index) => (
-                      <div key={member.id} className="border border-gray-200 rounded-lg p-4">
-                        <div className="flex items-center space-x-4 mb-3">
-                          <img 
-                            src={member.avatar}
-                            alt={member.name}
-                            className="h-12 w-12 rounded-full"
-                          />
-                          <div className="flex-1">
-                            <h4 className="font-semibold text-gray-800">{member.name}</h4>
-                            <p className="text-sm text-gray-600">{member.role}</p>
+                <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100">
+                  <h3 className="text-base font-bold text-gray-800 mb-4">Individual Grading Breakdown</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {project.members.map((member) => (
+                      <div key={member.id} className="border border-slate-200 rounded-xl p-4">
+                        <div className="flex items-center gap-3 mb-3">
+                          <img src={member.avatar} alt={member.name} className="h-11 w-11 rounded-full bg-slate-100" />
+                          <div className="flex-1 min-w-0">
+                            <h4 className="font-semibold text-sm text-gray-800 truncate">{member.name}</h4>
+                            <p className="text-xs text-gray-500">{member.role}</p>
                           </div>
                           <div className="text-right">
-                            <p className="text-2xl font-bold text-blue-600">{member.contributionPercentage}%</p>
-                            <p className="text-sm text-gray-600">contribution</p>
+                            <p className="text-xl font-bold text-blue-600">{member.contributionPercentage}%</p>
+                            <p className="text-[11px] text-gray-500">share</p>
                           </div>
                         </div>
-                        
-                        <div className="grid grid-cols-3 gap-4 text-sm">
-                          <div className="text-center">
-                            <p className="font-medium text-gray-800">{member.tasksCompleted}</p>
-                            <p className="text-gray-600">Tasks</p>
+                        <div className="grid grid-cols-3 gap-2 text-center pt-2 border-t border-slate-100 text-xs">
+                          <div>
+                            <p className="font-bold text-gray-800">{member.tasksCompleted}</p>
+                            <p className="text-gray-500">Done</p>
                           </div>
-                          <div className="text-center">
-                            <p className="font-medium text-gray-800">{member.hoursLogged}h</p>
-                            <p className="text-gray-600">Hours</p>
+                          <div>
+                            <p className="font-bold text-gray-800">{member.hoursLogged}h</p>
+                            <p className="text-gray-500">Hours</p>
                           </div>
-                          <div className="text-center">
-                            <p className="font-medium text-gray-800">
-                              {member.hoursLogged > 0 ? (member.tasksCompleted / member.hoursLogged * 10).toFixed(1) : 0}
+                          <div>
+                            <p className="font-bold text-gray-800">
+                              {member.hoursLogged > 0 ? (member.tasksCompleted / member.hoursLogged * 10).toFixed(1) : '0.0'}
                             </p>
-                            <p className="text-gray-600">Efficiency</p>
+                            <p className="text-gray-500">Output Index</p>
                           </div>
                         </div>
                       </div>
@@ -545,166 +399,245 @@ const Reports = () => {
               </div>
             )}
 
-            {activeReport === 'personal' && (
+            {activeReport === 'personal' && selectedMember && (
               <div className="space-y-6">
-                <div className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white rounded-xl shadow-lg p-6">
-                  <h3 className="text-xl font-semibold mb-2">Your Personal Report</h3>
-                  <p className="text-blue-100">Detailed analysis of your contributions and performance</p>
-                </div>
-                
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  <div className="lg:col-span-2 bg-white rounded-xl shadow-lg p-6">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-4">Your Activity Timeline</h4>
-                    <ResponsiveContainer width="100%" height={300}>
-                      <AreaChart data={timelineData}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="week" />
-                        <YAxis />
-                        <Tooltip />
-                        <Area type="monotone" dataKey="Alice" stackId="1" stroke="#3B82F6" fill="#3B82F6" />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                  
-                  <div className="bg-white rounded-xl shadow-lg p-6">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-4">Your Stats</h4>
-                    <div className="space-y-4">
-                      <div className="text-center p-4 bg-blue-50 rounded-lg">
-                        <p className="text-3xl font-bold text-blue-600">35%</p>
-                        <p className="text-sm text-gray-600">Total Contribution</p>
-                      </div>
-                      <div className="text-center p-4 bg-green-50 rounded-lg">
-                        <p className="text-3xl font-bold text-green-600">8</p>
-                        <p className="text-sm text-gray-600">Tasks Completed</p>
-                      </div>
-                      <div className="text-center p-4 bg-purple-50 rounded-lg">
-                        <p className="text-3xl font-bold text-purple-600">42h</p>
-                        <p className="text-sm text-gray-600">Hours Logged</p>
-                      </div>
+                <div className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white rounded-2xl shadow-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <img
+                      src={selectedMember.avatar}
+                      alt={selectedMember.name}
+                      className="h-14 w-14 rounded-full border-2 border-white/60 bg-white"
+                    />
+                    <div>
+                      <h3 className="text-xl font-bold">{selectedMember.name}</h3>
+                      <p className="text-blue-100 text-sm">{selectedMember.role}</p>
                     </div>
                   </div>
+                  <select
+                    value={selectedMember.id}
+                    onChange={(e) => setSelectedMemberId(e.target.value)}
+                    className="px-3.5 py-2 rounded-lg text-sm font-medium text-gray-800 bg-white shadow"
+                  >
+                    {project.members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        View: {m.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                
-                <div className="bg-white rounded-xl shadow-lg p-6">
-                  <h4 className="text-lg font-semibold text-gray-800 mb-4">AI-Generated Performance Summary</h4>
-                  <div className="bg-gradient-to-r from-purple-50 to-pink-50 p-4 rounded-lg">
-                    <p className="text-gray-700 leading-relaxed">
-                      <strong>Excellent Performance:</strong> You've demonstrated exceptional leadership in frontend development, 
-                      contributing 35% to the project's success. Your consistency in completing tasks and logging hours shows 
-                      strong commitment. Areas of strength include UI/UX implementation and team collaboration. 
-                      <br /><br />
-                      <strong>Recommendations:</strong> Continue your excellent work in leading the frontend development. 
-                      Consider mentoring team members who may need additional support, particularly in React best practices.
-                    </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                  <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100 text-center">
+                    <p className="text-3xl font-bold text-blue-600">{selectedMember.contributionPercentage}%</p>
+                    <p className="text-xs text-gray-500 mt-1">Contribution Share</p>
                   </div>
+                  <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100 text-center">
+                    <p className="text-3xl font-bold text-emerald-600">{selectedMember.tasksCompleted}</p>
+                    <p className="text-xs text-gray-500 mt-1">Tasks Completed</p>
+                  </div>
+                  <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100 text-center">
+                    <p className="text-3xl font-bold text-purple-600">{selectedMember.hoursLogged}h</p>
+                    <p className="text-xs text-gray-500 mt-1">Hours Logged</p>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100">
+                  <h4 className="text-base font-bold text-gray-800 mb-4">
+                    Assigned Tasks ({selectedMemberTasks.length})
+                  </h4>
+                  {selectedMemberTasks.length === 0 ? (
+                    <p className="text-sm text-gray-500">No tasks currently assigned to this member.</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {selectedMemberTasks.map((t) => (
+                        <div key={t.id} className="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                          <div>
+                            <p className="text-sm font-semibold text-gray-800">{t.title}</p>
+                            <p className="text-xs text-gray-500">
+                              Due {new Date(t.deadline).toLocaleDateString()} • {t.hoursLogged}h logged
+                            </p>
+                          </div>
+                          <span
+                            className={`text-xs font-semibold px-2.5 py-1 rounded-full capitalize ${
+                              t.status === 'completed'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : t.status === 'in-progress'
+                                ? 'bg-blue-100 text-blue-700'
+                                : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {t.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
             {activeReport === 'feedback' && (
               <div className="space-y-6">
-                <div className="bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl shadow-lg p-6">
-                  <h3 className="text-xl font-semibold mb-2">Anonymous Team Feedback</h3>
-                  <p className="text-purple-100">Honest feedback from your team members about collaboration experience</p>
+                <div className="bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-2xl shadow-lg p-6">
+                  <h3 className="text-xl font-bold mb-1">Anonymous Peer Feedback</h3>
+                  <p className="text-purple-100 text-sm">
+                    Submissions intentionally omit sender identity so teammates can share candid, constructive feedback.
+                  </p>
                 </div>
-                
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {feedbackData.map(feedback => (
-                    <div key={feedback.id} className="bg-white rounded-xl shadow-lg p-6">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-sm font-medium text-gray-600">{feedback.category}</span>
-                        <div className="flex items-center space-x-1">
-                          {[...Array(5)].map((_, i) => (
-                            <Star 
-                              key={i} 
-                              className={`h-4 w-4 ${
-                                i < feedback.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
-                              }`} 
+
+                {/* Submit Form */}
+                <form
+                  onSubmit={handleSubmitFeedback}
+                  className="bg-white rounded-2xl shadow-md p-6 border border-slate-100 space-y-4"
+                >
+                  <h4 className="text-base font-bold text-gray-800">Submit Anonymous Feedback</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">About</label>
+                      <select
+                        value={feedbackForm.targetMemberName}
+                        onChange={(e) => setFeedbackForm((f) => ({ ...f, targetMemberName: e.target.value }))}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                      >
+                        <option value="Team">Whole Team</option>
+                        {project.members.map((m) => (
+                          <option key={m.id} value={m.name}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Category</label>
+                      <select
+                        value={feedbackForm.category}
+                        onChange={(e) => setFeedbackForm((f) => ({ ...f, category: e.target.value }))}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                      >
+                        <option>Collaboration</option>
+                        <option>Leadership</option>
+                        <option>Technical Skills</option>
+                        <option>Communication</option>
+                        <option>Initiative</option>
+                        <option>Creativity</option>
+                        <option>Reliability</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Rating</label>
+                      <div className="flex items-center gap-1 pt-1.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setFeedbackForm((f) => ({ ...f, rating: star }))}
+                            className="p-0.5"
+                          >
+                            <Star
+                              className={`h-6 w-6 transition-colors ${
+                                star <= feedbackForm.rating ? 'text-yellow-400 fill-yellow-400' : 'text-gray-300'
+                              }`}
                             />
-                          ))}
-                        </div>
+                          </button>
+                        ))}
                       </div>
-                      <p className="text-gray-700 leading-relaxed">{feedback.comment}</p>
-                      <div className="mt-3 pt-3 border-t border-gray-200">
-                        <span className="text-xs text-gray-500">Submitted by {feedback.member}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                
-                <div className="bg-white rounded-xl shadow-lg p-6">
-                  <h4 className="text-lg font-semibold text-gray-800 mb-4">Feedback Summary</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                      <h5 className="font-medium text-gray-800 mb-2">Strengths Identified</h5>
-                      <ul className="space-y-1 text-sm text-gray-600">
-                        <li>• Excellent technical leadership</li>
-                        <li>• Strong communication skills</li>
-                        <li>• Creative problem-solving</li>
-                        <li>• Reliable and consistent</li>
-                      </ul>
-                    </div>
-                    <div>
-                      <h5 className="font-medium text-gray-800 mb-2">Areas for Improvement</h5>
-                      <ul className="space-y-1 text-sm text-gray-600">
-                        <li>• Better task distribution</li>
-                        <li>• More proactive communication</li>
-                        <li>• Initiative in taking on tasks</li>
-                        <li>• Time management skills</li>
-                      </ul>
                     </div>
                   </div>
+                  <textarea
+                    required
+                    rows={2}
+                    value={feedbackForm.comment}
+                    onChange={(e) => setFeedbackForm((f) => ({ ...f, comment: e.target.value }))}
+                    placeholder="Share specific, constructive feedback (stored anonymously)..."
+                    className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500"
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={isSubmittingFeedback}
+                      className="px-5 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg text-sm font-semibold hover:from-purple-700 hover:to-pink-700 flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Send className="h-4 w-4" />
+                      {isSubmittingFeedback ? 'Submitting...' : 'Submit Anonymously'}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Feedback Cards */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {feedbackList.length === 0 ? (
+                    <div className="col-span-2 bg-white rounded-2xl p-10 text-center text-gray-500 border border-slate-100">
+                      No feedback submitted yet. Be the first to share anonymous feedback above!
+                    </div>
+                  ) : (
+                    feedbackList.map((fb) => (
+                      <div key={fb.id} className="bg-white rounded-2xl shadow-md p-5 border border-slate-100">
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                              {fb.category}
+                            </span>
+                            <span className="text-xs text-gray-500">for {fb.targetMemberName}</span>
+                          </div>
+                          <div className="flex items-center gap-0.5">
+                            {[...Array(5)].map((_, i) => (
+                              <Star
+                                key={i}
+                                className={`h-4 w-4 ${i < fb.rating ? 'text-yellow-400 fill-yellow-400' : 'text-gray-200'}`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <p className="text-sm text-gray-700 leading-relaxed">{fb.comment}</p>
+                        <p className="text-[11px] text-gray-400 mt-3 pt-2 border-t border-slate-100">
+                          Anonymous • {new Date(fb.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}
 
             {activeReport === 'timeline' && (
               <div className="space-y-6">
-                <div className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl shadow-lg p-6">
-                  <h3 className="text-xl font-semibold mb-2">Project Timeline & Milestones</h3>
-                  <p className="text-indigo-100">Visual representation of your project's development journey</p>
-                </div>
-                
-                <div className="bg-white rounded-xl shadow-lg p-6">
-                  <h4 className="text-lg font-semibold text-gray-800 mb-4">Weekly Activity Trends</h4>
-                  <ResponsiveContainer width="100%" height={400}>
-                    <LineChart data={timelineData}>
+                <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100">
+                  <h4 className="text-base font-bold text-gray-800 mb-4">Task Pipeline Overview</h4>
+                  <ResponsiveContainer width="100%" height={260}>
+                    <BarChart data={taskStatusData}>
                       <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="week" />
-                      <YAxis />
+                      <XAxis dataKey="status" />
+                      <YAxis allowDecimals={false} />
                       <Tooltip />
-                      <Line type="monotone" dataKey="Alice" stroke="#3B82F6" strokeWidth={2} />
-                      <Line type="monotone" dataKey="Bob" stroke="#10B981" strokeWidth={2} />
-                      <Line type="monotone" dataKey="Charlie" stroke="#F59E0B" strokeWidth={2} />
-                      <Line type="monotone" dataKey="Diana" stroke="#EF4444" strokeWidth={2} />
-                    </LineChart>
+                      <Bar dataKey="count" fill="#8B5CF6" radius={[6, 6, 0, 0]} />
+                    </BarChart>
                   </ResponsiveContainer>
                 </div>
-                
-                <div className="bg-white rounded-xl shadow-lg p-6">
-                  <h4 className="text-lg font-semibold text-gray-800 mb-4">Project Milestones</h4>
-                  <div className="space-y-4">
-                    {[
-                      { phase: 'Planning', date: '2024-11-01', status: 'completed', description: 'Initial project setup and requirement gathering' },
-                      { phase: 'Design', date: '2024-11-15', status: 'completed', description: 'UI/UX design and system architecture' },
-                      { phase: 'Development', date: '2024-12-01', status: 'in-progress', description: 'Core functionality implementation' },
-                      { phase: 'Testing', date: '2024-12-15', status: 'upcoming', description: 'Quality assurance and bug fixes' },
-                      { phase: 'Deployment', date: '2025-01-01', status: 'upcoming', description: 'Production deployment and monitoring' }
-                    ].map((milestone, index) => (
-                      <div key={index} className="flex items-center space-x-4 p-4 border border-gray-200 rounded-lg">
-                        <div className={`w-4 h-4 rounded-full ${
-                          milestone.status === 'completed' ? 'bg-green-500' : 
-                          milestone.status === 'in-progress' ? 'bg-blue-500' : 'bg-gray-300'
-                        }`} />
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <h5 className="font-medium text-gray-800">{milestone.phase}</h5>
-                            <span className="text-sm text-gray-600">{milestone.date}</span>
+
+                <div className="bg-white rounded-2xl shadow-md p-6 border border-slate-100">
+                  <h4 className="text-base font-bold text-gray-800 mb-4">Phase Progression</h4>
+                  <div className="space-y-3">
+                    {project.phases.map((phase, idx) => {
+                      const activeIdx = project.phases.indexOf(project.currentPhase);
+                      const status = idx < activeIdx ? 'completed' : idx === activeIdx ? 'in-progress' : 'upcoming';
+                      return (
+                        <div key={phase} className="flex items-center gap-4 p-4 border border-slate-200 rounded-xl">
+                          <div
+                            className={`w-3.5 h-3.5 rounded-full shrink-0 ${
+                              status === 'completed'
+                                ? 'bg-emerald-500'
+                                : status === 'in-progress'
+                                ? 'bg-blue-500 animate-pulse'
+                                : 'bg-slate-300'
+                            }`}
+                          />
+                          <div className="flex-1">
+                            <h5 className="font-semibold text-sm text-gray-800">{phase}</h5>
+                            <p className="text-xs text-gray-500 capitalize">{status.replace('-', ' ')}</p>
                           </div>
-                          <p className="text-sm text-gray-600">{milestone.description}</p>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -712,109 +645,150 @@ const Reports = () => {
 
             {activeReport === 'video' && (
               <div className="space-y-6">
-                <div className="bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl shadow-lg p-6">
-                  <h3 className="text-xl font-semibold mb-2">AI Video Summary</h3>
-                  <p className="text-purple-100">Comprehensive video report of your project's journey and team performance</p>
-                </div>
-                
-                {!generatedVideoUrl && !isGeneratingVideo && (
-                  <div className="bg-white rounded-xl shadow-lg p-8 text-center">
-                    <div className="bg-gradient-to-r from-purple-100 to-pink-100 p-4 rounded-full w-16 h-16 mx-auto mb-4">
-                      <Video className="h-8 w-8 text-purple-600 mx-auto mt-2" />
-                    </div>
-                    <h3 className="text-xl font-semibold text-gray-800 mb-2">Generate Your Video Summary</h3>
-                    <p className="text-gray-600 mb-6 max-w-2xl mx-auto">
-                      Create an AI-powered video summary that includes project timeline, team contributions, 
-                      feedback insights, and performance analysis. Perfect for presentations and submissions.
-                    </p>
-                    {isMockProject && (
-                      <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6 max-w-2xl mx-auto">
-                        <div className="flex items-center space-x-2">
-                          <AlertCircle className="h-5 w-5 text-yellow-600" />
-                          <p className="text-sm text-yellow-800">
-                            Video generation is only available for projects saved to the database. This appears to be a demo project.
-                          </p>
+                {activeSnapshot ? (
+                  <div className="bg-white rounded-2xl shadow-lg overflow-hidden border border-slate-100">
+                    {activeSnapshot.mode === 'tavus' && activeSnapshot.videoUrl ? (
+                      <div className="aspect-video bg-black">
+                        <iframe
+                          src={activeSnapshot.videoUrl}
+                          className="w-full h-full"
+                          allow="autoplay; fullscreen"
+                          title="Tavus AI Project Summary"
+                        />
+                      </div>
+                    ) : (
+                      /* Interactive Animated Summary Presentation Player */
+                      <div className="relative">
+                        <AnimatePresence mode="wait">
+                          {activeSnapshot.summary.slides?.[currentSlide] && (
+                            <motion.div
+                              key={currentSlide}
+                              initial={{ opacity: 0, x: 24 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: -24 }}
+                              transition={{ duration: 0.35 }}
+                              className={`bg-gradient-to-br ${activeSnapshot.summary.slides[currentSlide].accent} text-white p-8 sm:p-12 min-h-[320px] flex flex-col justify-center`}
+                            >
+                              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-white/80 mb-3">
+                                <Sparkles className="h-4 w-4" />
+                                Slide {currentSlide + 1} of {activeSnapshot.summary.slides.length}
+                              </div>
+                              <h3 className="text-3xl font-extrabold mb-2">
+                                {activeSnapshot.summary.slides[currentSlide].title}
+                              </h3>
+                              <p className="text-white/85 text-base mb-6">
+                                {activeSnapshot.summary.slides[currentSlide].subtitle}
+                              </p>
+                              <ul className="space-y-2.5 text-sm sm:text-base">
+                                {activeSnapshot.summary.slides[currentSlide].bullets.map((b, i) => (
+                                  <li key={i} className="flex items-start gap-2.5 bg-white/10 px-4 py-2 rounded-lg backdrop-blur-sm">
+                                    <span className="font-bold">•</span>
+                                    <span>{b}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        {/* Player Controls */}
+                        <div className="p-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={togglePlayPresentation}
+                              className="px-4 py-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 rounded-lg text-sm font-semibold flex items-center gap-1.5"
+                            >
+                              {isPlayingSlides ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                              {isPlayingSlides ? 'Stop Narration' : 'Play with AI Voice'}
+                            </button>
+                            <span className="text-xs text-slate-400 flex items-center gap-1">
+                              <Volume2 className="h-3.5 w-3.5" /> Web Speech Narration
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() =>
+                                setCurrentSlide((s) =>
+                                  s > 0 ? s - 1 : activeSnapshot.summary.slides.length - 1
+                                )
+                              }
+                              className="p-2 hover:bg-white/10 rounded-lg"
+                            >
+                              <ChevronLeft className="h-4 w-4" />
+                            </button>
+                            <span className="text-xs text-slate-300">
+                              {currentSlide + 1} / {activeSnapshot.summary.slides?.length || 1}
+                            </span>
+                            <button
+                              onClick={() =>
+                                setCurrentSlide((s) =>
+                                  s + 1 < activeSnapshot.summary.slides.length ? s + 1 : 0
+                                )
+                              }
+                              className="p-2 hover:bg-white/10 rounded-lg"
+                            >
+                              <ChevronRight className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     )}
+
+                    <div className="p-6 bg-slate-50 border-t border-slate-200">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                        Generated Narration Script
+                      </h4>
+                      <p className="text-sm text-slate-700 leading-relaxed">{activeSnapshot.script}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-2xl shadow-md p-10 text-center border border-slate-100">
+                    <div className="bg-gradient-to-r from-purple-100 to-pink-100 p-4 rounded-full w-16 h-16 mx-auto mb-4 flex items-center justify-center">
+                      <Video className="h-8 w-8 text-purple-600" />
+                    </div>
+                    <h3 className="text-xl font-bold text-gray-800 mb-2">Generate AI Summary Presentation</h3>
+                    <p className="text-sm text-gray-600 mb-6 max-w-xl mx-auto">
+                      Builds an interactive slide deck and narrated script from live SQLite tasks, member contributions, and peer feedback. Automatically upgrades to Tavus video when <code>TAVUS_API_KEY</code> is configured on the server.
+                    </p>
                     <button
-                      onClick={handleGenerateVideo}
-                      disabled={isMockProject}
-                      className={`px-8 py-3 rounded-lg font-semibold transition-all duration-200 shadow-lg hover:shadow-xl inline-flex items-center gap-2 ${
-                        isMockProject 
-                          ? 'bg-gray-400 text-white cursor-not-allowed' 
-                          : 'bg-gradient-to-r from-purple-600 to-pink-600 text-white hover:from-purple-700 hover:to-pink-700'
-                      }`}
+                      onClick={handleGenerateSummary}
+                      disabled={isGenerating}
+                      className="px-6 py-3 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-semibold text-sm hover:from-purple-700 hover:to-pink-700 shadow-lg inline-flex items-center gap-2 disabled:opacity-50"
                     >
-                      <Video className="h-5 w-5" />
-                      Generate Video Summary
+                      {isGenerating ? <Loader className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                      Generate Summary Now
                     </button>
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  <div className="bg-white rounded-xl shadow-lg p-6">
-                    <div className="bg-blue-100 p-3 rounded-lg w-fit mb-4">
-                      <BarChart3 className="h-6 w-6 text-blue-600" />
+                {summaries.length > 0 && (
+                  <div className="bg-white rounded-2xl shadow-md p-5 border border-slate-100">
+                    <h4 className="text-sm font-bold text-gray-800 mb-3">Saved Snapshots ({summaries.length})</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {summaries.map((s) => (
+                        <button
+                          key={s.id}
+                          onClick={() => {
+                            setActiveSnapshot(s);
+                            setCurrentSlide(0);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                            activeSnapshot?.id === s.id
+                              ? 'bg-purple-600 text-white border-purple-600'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {new Date(s.createdAt).toLocaleString()} ({s.mode})
+                        </button>
+                      ))}
                     </div>
-                    <h4 className="font-semibold text-gray-800 mb-2">Performance Analytics</h4>
-                    <p className="text-sm text-gray-600">Visual charts and graphs showing individual and team performance metrics</p>
                   </div>
-                  
-                  <div className="bg-white rounded-xl shadow-lg p-6">
-                    <div className="bg-green-100 p-3 rounded-lg w-fit mb-4">
-                      <Calendar className="h-6 w-6 text-green-600" />
-                    </div>
-                    <h4 className="font-semibold text-gray-800 mb-2">Timeline Overview</h4>
-                    <p className="text-sm text-gray-600">Chronological view of project milestones and key achievements</p>
-                  </div>
-                  
-                  <div className="bg-white rounded-xl shadow-lg p-6">
-                    <div className="bg-purple-100 p-3 rounded-lg w-fit mb-4">
-                      <MessageCircle className="h-6 w-6 text-purple-600" />
-                    </div>
-                    <h4 className="font-semibold text-gray-800 mb-2">Feedback Highlights</h4>
-                    <p className="text-sm text-gray-600">Key insights from anonymous team feedback and collaboration reviews</p>
-                  </div>
-                </div>
+                )}
               </div>
             )}
           </motion.div>
         </div>
       </main>
-
-      {/* PDF-specific styles */}
-      <style jsx>{`
-        @media print {
-          .pdf-content {
-            background: white !important;
-          }
-          
-          .bg-gradient-to-r,
-          .bg-gradient-to-br {
-            background: white !important;
-            color: black !important;
-          }
-          
-          .shadow-lg,
-          .shadow-xl {
-            box-shadow: none !important;
-            border: 1px solid #e5e7eb !important;
-          }
-          
-          .text-white {
-            color: black !important;
-          }
-          
-          .rounded-xl {
-            border-radius: 8px !important;
-          }
-          
-          .page-break {
-            page-break-before: always;
-          }
-        }
-      `}</style>
     </div>
   );
 };

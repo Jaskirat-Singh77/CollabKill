@@ -1,4 +1,3 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { 
@@ -246,7 +245,7 @@ const LandingPage = () => {
             Empowering fair collaboration in academic projects
           </p>
           <p className="text-gray-500 text-sm">
-            © 2024 CollabKill. All rights reserved.
+            © 2026 CollabKill. Built with React, Express &amp; SQLite.
           </p>
         </div>
       </footer>
