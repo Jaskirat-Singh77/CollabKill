@@ -1,5 +1,7 @@
 # CollabKill — Fair Group Project Collaboration & Analytics
 
+**Live App:** [https://collabkill.onrender.com/](https://collabkill.onrender.com/)
+
 CollabKill is a full-stack web platform that tracks real team contributions, coordinates tasks, and helps keep university group projects fair. Built with **React 18 + TypeScript + Express + PostgreSQL**, hardened with **Argon2id** password hashing, **HttpOnly** session cookies, **RBAC**, and strict input validation.
 
 ---
