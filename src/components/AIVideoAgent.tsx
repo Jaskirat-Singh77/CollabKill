@@ -81,7 +81,7 @@ const AIVideoAgent: React.FC<AIVideoAgentProps> = ({ isOpen, onClose, projectDat
               </div>
               <div>
                 <h2 className="font-bold text-lg">AI Briefing Agent</h2>
-                <p className="text-xs text-white/85">Animated avatar presenter + live PostgreSQL context</p>
+                <p className="text-xs text-white/85">Live project briefing presenter</p>
               </div>
             </div>
             <button onClick={onClose} className="p-2 rounded-lg hover:bg-white/20">

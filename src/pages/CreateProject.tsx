@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { useProject } from '../contexts/ProjectContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { ArrowLeft, Plus, Trash2, Users, Calendar, Layers, Target } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Users, Calendar, Layers } from 'lucide-react';
 
 const defaultDeadline = () => {
   const d = new Date();
@@ -100,9 +100,6 @@ const CreateProject = () => {
               <h1 className="text-xl font-bold text-gray-800">Create New Project</h1>
               <p className="text-xs text-gray-500">Set up phases, deadlines, and invite teammates</p>
             </div>
-          </div>
-          <div className="hidden sm:flex items-center gap-2 text-xs text-blue-700 bg-blue-50 px-3 py-1.5 rounded-full font-medium">
-            <Target className="h-3.5 w-3.5" /> Saved to PostgreSQL
           </div>
         </div>
       </header>

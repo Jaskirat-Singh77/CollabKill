@@ -197,7 +197,7 @@ const Collaborate = () => {
         content: doc.content,
       });
       setDoc(saved);
-      showToast('Document saved to PostgreSQL', 'success');
+      showToast('Document saved', 'success');
     } catch {
       showToast('Failed to save document', 'error');
     } finally {
@@ -334,7 +334,7 @@ const Collaborate = () => {
               ))}
             </div>
             <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-              ● Synced to PostgreSQL
+              ● All changes saved
             </span>
           </div>
         </div>

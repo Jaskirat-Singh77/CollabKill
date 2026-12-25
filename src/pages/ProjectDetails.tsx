@@ -708,7 +708,7 @@ const ProjectDetails = () => {
                 <div>
                   <h3 className="text-lg font-bold text-gray-800">Team Members & Fair Contribution</h3>
                   <p className="text-xs text-gray-500">
-                    Automatically computed from hours logged and tasks completed in PostgreSQL
+                    Automatically computed from hours logged and completed tasks
                   </p>
                 </div>
                 {canManageMembers && (
@@ -808,7 +808,7 @@ const ProjectDetails = () => {
                     <h3 className="text-xl font-bold">Live Collaboration Insights</h3>
                   </div>
                   <p className="text-purple-100 text-sm">
-                    Calculated dynamically from real tasks, deadlines, hours logged, and team balance in PostgreSQL.
+                    Calculated dynamically from your team's tasks, deadlines, hours logged, and workload balance.
                   </p>
                 </div>
                 {insights && (

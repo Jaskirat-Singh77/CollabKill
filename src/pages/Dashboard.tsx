@@ -1,11 +1,9 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useProject } from '../contexts/ProjectContext';
 import { useToast } from '../contexts/ToastContext';
-import { api } from '../services/api';
-import { AdminOverview } from '../types';
 import AIAssistantButton from '../components/AIAssistantButton';
 import {
   Plus,
@@ -18,12 +16,10 @@ import {
   CheckCircle,
   LogOut,
   Search,
-  Database,
   X,
   MessageSquare,
   AlertCircle,
   Loader,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   BarChart,
@@ -48,15 +44,6 @@ const Dashboard = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed' | 'archived'>('active');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAnalytics, setShowAnalytics] = useState(false);
-  const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
-
-  useEffect(() => {
-    if (user?.role !== 'professor') {
-      setAdminOverview(null);
-      return;
-    }
-    api.adminOverview().then(setAdminOverview).catch(() => setAdminOverview(null));
-  }, [user?.role, projects.length]);
 
   const activeProjects = projects.filter((p) => p.status === 'active');
   const completedProjects = projects.filter((p) => p.status === 'completed');
@@ -151,10 +138,6 @@ const Dashboard = () => {
             </Link>
 
             <div className="flex items-center space-x-4">
-              <div className="hidden md:flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-                <Database className="h-3.5 w-3.5" />
-                PostgreSQL Connected
-              </div>
               <div className="flex items-center space-x-3">
                 <img src={user?.avatar} alt={user?.name} className="h-9 w-9 rounded-full border border-slate-200" />
                 <div className="hidden sm:block">
@@ -232,37 +215,6 @@ const Dashboard = () => {
           ))}
         </div>
 
-        {/* Professor-Only RBAC Oversight Summary */}
-        {user?.role === 'professor' && adminOverview && (
-          <div className="mb-8 bg-gradient-to-r from-slate-900 to-emerald-950 text-white rounded-2xl shadow-lg p-5 border border-emerald-800/40">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="bg-emerald-500/20 p-2.5 rounded-xl border border-emerald-400/30">
-                  <ShieldCheck className="h-5 w-5 text-emerald-300" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold tracking-wide uppercase text-emerald-200">Faculty Oversight (RBAC)</h2>
-                  <p className="text-xs text-slate-300">Platform-wide metrics visible exclusively to professor accounts</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-6 text-center">
-                <div>
-                  <p className="text-xl font-bold">{adminOverview.stats.students}</p>
-                  <p className="text-[11px] text-slate-300">Students</p>
-                </div>
-                <div>
-                  <p className="text-xl font-bold">{adminOverview.stats.totalProjects}</p>
-                  <p className="text-[11px] text-slate-300">Total Projects</p>
-                </div>
-                <div>
-                  <p className="text-xl font-bold text-amber-300">{adminOverview.stats.overdueTasks}</p>
-                  <p className="text-[11px] text-slate-300">Overdue Tasks</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Filter & Search Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200 shadow-sm w-fit">
@@ -317,7 +269,7 @@ const Dashboard = () => {
         {isLoading ? (
           <div className="py-16 flex flex-col items-center justify-center text-gray-500 gap-3">
             <Loader className="h-8 w-8 animate-spin text-blue-600" />
-            <p className="text-sm">Loading projects from PostgreSQL...</p>
+            <p className="text-sm">Loading your projects...</p>
           </div>
         ) : filteredProjects.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -465,7 +417,7 @@ const Dashboard = () => {
               <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
                 <div>
                   <h2 className="text-xl font-bold text-gray-800">Portfolio Analytics</h2>
-                  <p className="text-sm text-gray-500">Live comparison across all {projects.length} projects in PostgreSQL</p>
+                  <p className="text-sm text-gray-500">Live comparison across all {projects.length} projects</p>
                 </div>
                 <button
                   onClick={() => setShowAnalytics(false)}

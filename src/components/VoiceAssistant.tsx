@@ -39,8 +39,8 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ isOpen, onClose, projec
           id: 'welcome',
           type: 'ai',
           content: projectData
-            ? `Hi! I'm connected to live PostgreSQL data for "${projectData.title}". Speak or type a question about progress, fairness, overdue tasks, or nudges.`
-            : "Hi! I'm your CollabKill AI Assistant connected to your live database. Ask me about project progress, team contributions, or overdue tasks!",
+            ? `Hi! I'm your CollabKill assistant for "${projectData.title}". Speak or type a question about progress, fairness, overdue tasks, or nudges.`
+            : "Hi! I'm your CollabKill AI Assistant. Ask me about project progress, team contributions, or overdue tasks!",
           timestamp: new Date(),
         },
       ]);
@@ -133,7 +133,7 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ isOpen, onClose, projec
               </div>
               <div>
                 <h2 className="font-bold text-lg">AI Voice Assistant</h2>
-                <p className="text-xs text-white/85">Live PostgreSQL Analytics • Browser Voice Ready</p>
+                <p className="text-xs text-white/85">Ask by voice or text</p>
               </div>
             </div>
             <div className="flex items-center gap-2">

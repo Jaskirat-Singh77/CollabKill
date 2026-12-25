@@ -748,7 +748,7 @@ const Reports = () => {
                     </div>
                     <h3 className="text-xl font-bold text-gray-800 mb-2">Generate AI Summary Presentation</h3>
                     <p className="text-sm text-gray-600 mb-6 max-w-xl mx-auto">
-                      Builds an interactive slide deck and narrated script from live PostgreSQL tasks, member contributions, and peer feedback. Automatically upgrades to AI video when a video provider is configured on the server.
+                      Creates an interactive, narrated summary deck from your project tasks, team contributions, and peer feedback.
                     </p>
                     <button
                       onClick={handleGenerateSummary}
