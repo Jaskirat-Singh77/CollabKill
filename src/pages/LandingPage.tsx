@@ -245,7 +245,7 @@ const LandingPage = () => {
             Empowering fair collaboration in academic projects
           </p>
           <p className="text-gray-500 text-sm">
-            © 2026 CollabKill. Built with React, Express &amp; SQLite.
+            © 2026 CollabKill. Built with React, Express &amp; PostgreSQL.
           </p>
         </div>
       </footer>

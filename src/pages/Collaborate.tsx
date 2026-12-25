@@ -197,7 +197,7 @@ const Collaborate = () => {
         content: doc.content,
       });
       setDoc(saved);
-      showToast('Document saved to SQLite', 'success');
+      showToast('Document saved to PostgreSQL', 'success');
     } catch {
       showToast('Failed to save document', 'error');
     } finally {
@@ -334,7 +334,7 @@ const Collaborate = () => {
               ))}
             </div>
             <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-              ● Synced to SQLite
+              ● Synced to PostgreSQL
             </span>
           </div>
         </div>
@@ -649,7 +649,12 @@ const Collaborate = () => {
                   {voiceNotes.length === 0 ? (
                     <p className="text-sm text-gray-400 text-center py-6">No voice notes yet.</p>
                   ) : (
-                    voiceNotes.map((vn) => (
+                    voiceNotes.map((vn) => {
+                      const canDeleteVoice =
+                        project.projectRole === 'professor' ||
+                        project.projectRole === 'owner' ||
+                        (vn.userId ? vn.userId === user?.id : vn.authorName === user?.name);
+                      return (
                       <div key={vn.id} className="p-4 border border-slate-200 rounded-xl bg-white">
                         <div className="flex items-start justify-between gap-2 mb-1">
                           <div>
@@ -658,12 +663,14 @@ const Collaborate = () => {
                               {vn.authorName} • {vn.durationSeconds}s • {new Date(vn.createdAt).toLocaleDateString()}
                             </p>
                           </div>
-                          <button
-                            onClick={() => handleDeleteVoiceNote(vn.id)}
-                            className="text-slate-400 hover:text-red-500 p-1"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {canDeleteVoice && (
+                            <button
+                              onClick={() => handleDeleteVoiceNote(vn.id)}
+                              className="text-slate-400 hover:text-red-500 p-1"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                         {vn.transcript && <p className="text-xs text-gray-600 mb-3">{vn.transcript}</p>}
                         {vn.audioData ? (
@@ -677,7 +684,8 @@ const Collaborate = () => {
                           </button>
                         )}
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -688,36 +696,42 @@ const Collaborate = () => {
                   <Sparkles className="h-5 w-5 text-purple-600" /> AI Nudges & Reminders
                 </h3>
 
-                <div className="p-4 bg-purple-50 rounded-xl border border-purple-200 space-y-3">
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={nudgeTarget}
-                      onChange={(e) => setNudgeTarget(e.target.value)}
-                      className="px-3 py-2 bg-white border border-purple-200 rounded-lg text-xs font-medium"
+                {project.permissions?.canSendNudge ? (
+                  <div className="p-4 bg-purple-50 rounded-xl border border-purple-200 space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={nudgeTarget}
+                        onChange={(e) => setNudgeTarget(e.target.value)}
+                        className="px-3 py-2 bg-white border border-purple-200 rounded-lg text-xs font-medium"
+                      >
+                        {project.members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={nudgeType}
+                        onChange={(e) => setNudgeType(e.target.value as AINudge['nudgeType'])}
+                        className="px-3 py-2 bg-white border border-purple-200 rounded-lg text-xs font-medium"
+                      >
+                        <option value="reminder">Gentle Reminder</option>
+                        <option value="motivation">Motivation Boost</option>
+                        <option value="workload_balance">Workload Balance</option>
+                      </select>
+                    </div>
+                    <button
+                      onClick={handleCreateNudge}
+                      className="w-full py-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5"
                     >
-                      {project.members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={nudgeType}
-                      onChange={(e) => setNudgeType(e.target.value as AINudge['nudgeType'])}
-                      className="px-3 py-2 bg-white border border-purple-200 rounded-lg text-xs font-medium"
-                    >
-                      <option value="reminder">Gentle Reminder</option>
-                      <option value="motivation">Motivation Boost</option>
-                      <option value="workload_balance">Workload Balance</option>
-                    </select>
+                      <Send className="h-3.5 w-3.5" /> Generate & Send Nudge
+                    </button>
                   </div>
-                  <button
-                    onClick={handleCreateNudge}
-                    className="w-full py-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5"
-                  >
-                    <Send className="h-3.5 w-3.5" /> Generate & Send Nudge
-                  </button>
-                </div>
+                ) : (
+                  <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    Sending nudges is restricted to the project owner and professor. You can listen to or acknowledge nudges below.
+                  </p>
+                )}
 
                 <div className="space-y-3">
                   {nudges.length === 0 ? (

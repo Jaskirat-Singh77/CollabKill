@@ -1,11 +1,17 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { api, getAuthToken, setAuthToken } from '../services/api';
+import { api } from '../services/api';
 import { User } from '../types';
 
 interface AuthContextType {
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string, name: string, role: 'student' | 'professor') => Promise<void>;
+  signup: (
+    email: string,
+    password: string,
+    name: string,
+    role: 'student' | 'professor',
+    professorCode?: string
+  ) => Promise<void>;
   logout: () => Promise<void>;
   isLoading: boolean;
   isInitializing: boolean;
@@ -28,16 +34,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   useEffect(() => {
     const restoreSession = async () => {
-      const token = getAuthToken();
-      if (!token) {
-        setIsInitializing(false);
-        return;
-      }
       try {
         const { user: currentUser } = await api.me();
         setUser(currentUser);
       } catch {
-        setAuthToken(null);
         setUser(null);
       } finally {
         setIsInitializing(false);
@@ -49,19 +49,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
-      const { token, user: loggedInUser } = await api.login(email, password);
-      setAuthToken(token);
+      const { user: loggedInUser } = await api.login(email, password);
       setUser(loggedInUser);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const signup = async (email: string, password: string, name: string, role: 'student' | 'professor') => {
+  const signup = async (
+    email: string,
+    password: string,
+    name: string,
+    role: 'student' | 'professor',
+    professorCode?: string
+  ) => {
     setIsLoading(true);
     try {
-      const { token, user: newUser } = await api.signup(email, password, name, role);
-      setAuthToken(token);
+      const { user: newUser } = await api.signup(email, password, name, role, professorCode);
       setUser(newUser);
     } finally {
       setIsLoading(false);
@@ -70,13 +74,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = async () => {
     try {
-      if (getAuthToken()) {
-        await api.logout();
-      }
+      await api.logout();
     } catch {
       // ignore logout network errors
     } finally {
-      setAuthToken(null);
       setUser(null);
     }
   };

@@ -1,108 +1,104 @@
 # CollabKill — Fair Group Project Collaboration & Analytics
 
-CollabKill is a full-stack, showcase-ready platform for ensuring fair collaboration in university group projects. It ships with a **self-contained Node.js + Express backend and persistent SQLite database** (`node:sqlite`), realistic demo data, live contribution recalculation, analytics, peer feedback, collaboration tools, and voice-enabled AI assistants — **with zero required external API keys or cloud setup**.
+CollabKill is a full-stack web platform that tracks real team contributions, coordinates tasks, and helps keep university group projects fair. It runs on **React 18 + TypeScript + Express + PostgreSQL**, with automatic schema initialization, demo seed data, collaboration tools, analytics, and voice-enabled AI assistants.
 
 ---
 
-## ✨ Key Features
+## Features
 
-### Independent Backend & Database
-- **Built-in SQLite (`node:sqlite`)** stored persistently at `server/data/collabkill.db` (WAL mode + foreign keys).
-- **Salted `scrypt` password hashing** & persistent server-side session tokens.
-- **Automatic realistic seed data** (3 projects, 5 accounts, tasks, sticky notes, chat history, shared specs, anonymous feedback, voice notes, AI nudges, and activity audit logs).
-- **Dynamic contribution engine**: adding, editing, deleting, or completing tasks automatically recalculates every member's tasks completed, hours logged, and weighted contribution share in SQLite.
-
-### Project & Team Management
-- **Authentication (`/auth`)**: Sign up / sign in as Student or Professor, plus **one-click Demo Login** buttons.
-- **Dashboard (`/dashboard`)**: Live stats, Active / Completed / Archived / All filter tabs, instant search, and a **Portfolio Analytics** modal powered by Recharts.
-- **Create Project (`/project/new`)**: Full wizard for title, description, deadline, customizable phases, and initial team members.
-- **Project Workspace (`/project/:id`)**:
-  - **Overview**: Interactive phase switcher, project completion/archive/delete controls, and live activity feed.
-  - **Tasks**: 3-column Kanban board (`To Do` → `In Progress` → `Completed`), task creation/editing, hours logging, tags, priority badges, search & assignee filter.
-  - **Team**: Contribution share breakdown with balance badges (*Balanced*, *Needs Support*, *High Load*), add/remove members, and direct AI nudge actions.
-  - **AI Insights**: Real-time health score, overdue task detection, workload imbalance alerts, strengths, recommendations, and one-click AI nudges.
-
-### Collaboration Suite (`/collaborate/:id`)
-- **Persistent Whiteboard**: Draggable sticky notes with inline editing, 4 colors, and automatic position saving.
-- **Team Chat**: Persisted chat with auto-scroll and periodic live refresh.
-- **Shared Document**: Editable Markdown-friendly specification doc with preview toggle, author, and timestamp tracking.
-- **Voice Notes & AI Nudges**: Real browser `MediaRecorder` recording (with spoken text-memo fallback), nudge generator, acknowledgment tracking, and browser speech synthesis playback.
-
-### Reporting & AI Assistants (`/reports/:id`)
-- **Team Report**: Contribution bar chart, hours pie chart, and individual grading cards.
-- **Member Report**: Dynamic member selector showing assigned tasks, hours, and share.
-- **Anonymous Feedback**: Live peer ratings and comments plus an anonymous submission form (sender identity is intentionally never stored).
-- **Timeline**: Task pipeline bar chart and live phase progression.
-- **Interactive Video Summary & PDF Export**: Generates a slide-by-slide animated summary deck with Web Speech narration and snapshot history (plus one-click PDF export via `html2pdf.js`). Automatically uses Tavus if `TAVUS_API_KEY` is configured on the server.
-- **AI Briefing Agent & Voice Assistant**: Floating assistants backed by `/api/assistant/chat` answering real questions about progress, fairness, overdue tasks, and nudges using live SQLite metrics. Speaks responses aloud using server-proxied ElevenLabs TTS (when `ELEVENLABS_API_KEY` is set) or browser Web Speech Synthesis automatically.
+- **Project & Team Management:** Create projects with customizable phases and deadlines, add/remove members, manage a 3-column Kanban board (`To Do` → `In Progress` → `Completed`), log hours, and automatically recalculate weighted contribution percentages in PostgreSQL.
+- **Role-Based Auth:** Sign up or sign in as a **Student** or **Professor** with **Argon2id** password hashing, secure **HttpOnly + SameSite=Lax** session cookies (SHA-256 hashed in DB), CSRF protection, rate limiting, and RBAC permission checks on every endpoint. Includes one-click Demo Login buttons after seeding.
+- **Live Collaboration Suite:** Persistent draggable whiteboard sticky notes, auto-refreshing team chat, shared Markdown-friendly specification doc with preview toggle, browser voice notes, and AI nudges.
+- **Analytics & Reports:** Portfolio analytics modal, team contribution bar/pie charts, individual member breakdown, anonymous peer feedback submission (sender identity is never stored), PDF export, and an interactive narrated summary presentation.
+- **AI Assistants:** Data-aware Briefing Agent and Voice Assistant backed by `/api/assistant/chat` using live PostgreSQL metrics. Supports typed and voice input, speaking aloud via browser Web Speech Synthesis (or ElevenLabs when configured).
 
 ---
 
-## 🚀 Quick Start (Zero Config)
+## Tech Stack
 
-**Prerequisite:** Node.js 22+ (uses built-in `node:sqlite`).
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, React Router, Framer Motion, Recharts, `lucide-react`, `html2pdf.js`
+- **Backend:** Node.js, Express, `pg` (`node-postgres`), `dotenv`
+- **Database:** External / hosted **PostgreSQL** (Neon, Supabase Postgres, Railway, Render, AWS RDS, or local Postgres)
 
+---
+
+## Setup & Running Locally
+
+### 1. Install dependencies
 ```bash
 npm install
-npm run dev
 ```
 
-That starts both services together:
-- **Frontend (Vite):** `http://localhost:5173`
-- **Backend + SQLite API:** `http://localhost:3001` (proxied automatically via `/api`)
+### 2. Configure PostgreSQL
+Copy `.env.example` to `.env` and add your PostgreSQL connection string:
 
-### Demo Accounts (pre-seeded)
+```bash
+cp .env.example .env
+```
+
+```env
+DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
+PORT=3001
+```
+
+> SSL is enabled automatically for remote hosts and disabled for `localhost`/`127.0.0.1` (override anytime with `PGSSL=false` or `PGSSL=true`).
+
+### 3. Start the app
+```bash
+npm run dev
+```
+- **Frontend (Vite):** `http://localhost:5173`
+- **Backend API (Express + PostgreSQL):** `http://localhost:3001` (proxied via `/api`)
+
+On first startup, the server automatically creates all 13 PostgreSQL tables and seeds realistic demo projects and accounts.
+
+### Demo Accounts (auto-seeded)
 | Role | Email | Password |
 | :--- | :--- | :--- |
 | **Student** | `alice@university.edu` | `password123` |
 | **Professor** | `prof.miller@university.edu` | `password123` |
-| Teammate | `bob@university.edu` | `password123` |
-| Teammate | `charlie@university.edu` | `password123` |
-| Teammate | `diana@university.edu` | `password123` |
 
-### Production Build & Single-Server Run
+### Production Build
 ```bash
 npm run build
 npm start
 ```
-The Express server serves the built `dist/` frontend and `/api/*` endpoints from `http://localhost:3001`.
+Express serves both the built `dist/` frontend and `/api/*` from `http://localhost:3001`.
 
 ---
 
-## 🔌 Optional External AI Environment Variables (Server-Side)
+## Optional Server-Side AI Keys
 
-Keep keys off the client — set these in your server environment only if you want cloud AI voices/videos:
+All external keys stay on the server (never exposed to the browser):
 
 ```env
-PORT=3001
 ELEVENLABS_API_KEY=your_elevenlabs_key   # Upgrades TTS from browser voice to ElevenLabs
 TAVUS_API_KEY=your_tavus_key             # Upgrades interactive summary to Tavus video
-TAVUS_REPLICA_ID=r783537ef5              # Optional custom replica ID
+TAVUS_REPLICA_ID=r783537ef5              # Optional custom Tavus replica ID
 ```
 
 ---
 
-## 🏗 Project Structure
+## Project Structure
 
-```
+```text
 server/
-├── db.js                  # SQLite schema, password hashing, contribution engine & seed data
-├── index.js               # Express REST API, auth middleware, insights, AI chat & static serving
-└── data/collabkill.db     # Auto-created persistent SQLite database
+├── db.js                  # PostgreSQL pool, schema migration, contribution engine & seed data
+└── index.js               # Express REST API, auth middleware, insights, AI chat & static serving
 src/
 ├── types.ts               # Shared TypeScript interfaces
 ├── services/
 │   ├── api.ts             # Typed REST API client
-│   ├── speechSynthesisService.ts # Server ElevenLabs proxy + Web Speech fallback
+│   ├── speechSynthesisService.ts
 │   └── speechRecognitionService.ts
 ├── contexts/
-│   ├── AuthContext.tsx    # Session auth against /api/auth/*
-│   ├── ProjectContext.tsx # Live CRUD against /api/projects/*
-│   └── ToastContext.tsx   # Toast notifications
+│   ├── AuthContext.tsx
+│   ├── ProjectContext.tsx
+│   └── ToastContext.tsx
 ├── components/
 │   ├── AIAssistantButton.tsx
-│   ├── AIVideoAgent.tsx   # Animated briefing presenter
-│   ├── VoiceAssistant.tsx # Voice/text SQLite-aware assistant
+│   ├── AIVideoAgent.tsx
+│   ├── VoiceAssistant.tsx
 │   └── ProtectedRoute.tsx
 └── pages/
     ├── LandingPage.tsx
@@ -113,5 +109,3 @@ src/
     ├── Reports.tsx
     └── Collaborate.tsx
 ```
-
-Legacy Supabase migrations and edge functions remain under `supabase/` for optional reference.

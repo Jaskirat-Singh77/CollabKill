@@ -1,5 +1,6 @@
 import {
   ActivityEntry,
+  AdminOverview,
   AINudge,
   AnonymousFeedback,
   ChatMessage,
@@ -13,40 +14,21 @@ import {
   VoiceNote,
 } from '../types';
 
-const TOKEN_KEY = 'collabkill_auth_token';
-
-export function getAuthToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setAuthToken(token: string | null) {
-  try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
+/**
+ * Authenticated API client using HttpOnly SameSite cookies (`credentials: 'include'`)
+ * and a custom `X-Requested-With` header for CSRF defense.
+ * No session tokens or API keys are ever stored in localStorage or exposed to JS.
+ */
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getAuthToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'CollabKill',
     ...((options.headers as Record<string, string>) || {}),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
 
   const res = await fetch(`/api${path}`, {
     ...options,
+    credentials: 'include',
     headers,
   });
 
@@ -68,19 +50,28 @@ export const api = {
   // Health
   health: () => request<{ ok: boolean; database: string; users: number; projects: number }>('/health'),
 
-  // Auth
+  // Auth (session cookie is set & cleared by the server)
   login: (email: string, password: string) =>
-    request<{ token: string; user: User }>('/auth/login', {
+    request<{ user: User }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
-  signup: (email: string, password: string, name: string, role: 'student' | 'professor') =>
-    request<{ token: string; user: User }>('/auth/signup', {
+  signup: (
+    email: string,
+    password: string,
+    name: string,
+    role: 'student' | 'professor',
+    professorCode?: string
+  ) =>
+    request<{ user: User }>('/auth/signup', {
       method: 'POST',
-      body: JSON.stringify({ email, password, name, role }),
+      body: JSON.stringify({ email, password, name, role, professorCode }),
     }),
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: User }>('/auth/me'),
+
+  // Professor-only RBAC oversight
+  adminOverview: () => request<AdminOverview>('/admin/overview'),
 
   // Projects
   listProjects: () => request<{ projects: Project[] }>('/projects'),

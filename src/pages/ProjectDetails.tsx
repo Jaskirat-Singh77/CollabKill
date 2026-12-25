@@ -111,6 +111,18 @@ const ProjectDetails = () => {
   const totalTasks = project.tasks.length;
   const progressPercentage = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
   const daysLeft = Math.ceil((new Date(project.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  const perms = project.permissions;
+  const canEditProject = Boolean(perms?.canUpdateProject);
+  const canDeleteProject = Boolean(perms?.canDeleteProject);
+  const canManageMembers = Boolean(perms?.canManageMembers);
+  const canDeleteTask = Boolean(perms?.canDeleteTask);
+  const canSendNudge = Boolean(perms?.canSendNudge);
+  const roleLabel =
+    project.projectRole === 'professor'
+      ? 'Professor'
+      : project.projectRole === 'owner'
+      ? 'Project Owner'
+      : 'Member';
 
   const openCreateTask = () => {
     const defaultDate = new Date();
@@ -358,13 +370,15 @@ const ProjectDetails = () => {
             >
               <Edit3 className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={() => handleDeleteTask(task.id)}
-              title="Delete task"
-              className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-white rounded-md transition-colors"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            {canDeleteTask && (
+              <button
+                onClick={() => handleDeleteTask(task.id)}
+                title="Delete task"
+                className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-white rounded-md transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           {task.status === 'todo' && (
             <button
@@ -405,10 +419,13 @@ const ProjectDetails = () => {
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-2xl font-bold text-gray-800">{project.title}</h1>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold capitalize">
                   {project.status}
+                </span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-semibold">
+                  {roleLabel}
                 </span>
               </div>
               <p className="text-xs text-gray-500">{project.currentPhase} Phase</p>
@@ -509,7 +526,9 @@ const ProjectDetails = () => {
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <h4 className="text-base font-bold text-gray-800">Project Phases</h4>
-                    <span className="text-xs text-gray-500">Click any phase to switch active milestone</span>
+                    <span className="text-xs text-gray-500">
+                      {canEditProject ? 'Click any phase to switch active milestone' : 'Managed by project owner or professor'}
+                    </span>
                   </div>
                   <div className="space-y-2">
                     {project.phases.map((phase, idx) => {
@@ -519,14 +538,15 @@ const ProjectDetails = () => {
                       return (
                         <button
                           key={phase}
-                          onClick={() => handlePhaseChange(phase)}
+                          disabled={!canEditProject}
+                          onClick={() => canEditProject && handlePhaseChange(phase)}
                           className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-center justify-between ${
                             isCurrent
                               ? 'bg-blue-50 border-blue-300 text-blue-800 shadow-sm'
                               : isDone
                               ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                          }`}
+                              : 'bg-slate-50 border-slate-200 text-slate-600'
+                          } ${canEditProject ? 'hover:bg-slate-100 cursor-pointer' : 'cursor-default'}`}
                         >
                           <div className="flex items-center gap-3">
                             <span
@@ -553,41 +573,45 @@ const ProjectDetails = () => {
                   </div>
                 </div>
 
-                {/* Project Lifecycle Controls */}
-                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap gap-2">
-                    {project.status !== 'completed' && (
+                {/* Project Lifecycle Controls (RBAC: owner or professor only) */}
+                {(canEditProject || canDeleteProject) && (
+                  <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap gap-2">
+                      {canEditProject && project.status !== 'completed' && (
+                        <button
+                          onClick={() => handleStatusToggle('completed')}
+                          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          <CheckCircle className="h-3.5 w-3.5" /> Mark Completed
+                        </button>
+                      )}
+                      {canEditProject && project.status !== 'active' && (
+                        <button
+                          onClick={() => handleStatusToggle('active')}
+                          className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
+                        >
+                          Reopen as Active
+                        </button>
+                      )}
+                      {canEditProject && project.status !== 'archived' && (
+                        <button
+                          onClick={() => handleStatusToggle('archived')}
+                          className="px-3.5 py-2 border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          <Archive className="h-3.5 w-3.5" /> Archive
+                        </button>
+                      )}
+                    </div>
+                    {canDeleteProject && (
                       <button
-                        onClick={() => handleStatusToggle('completed')}
-                        className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                        onClick={handleDeleteProject}
+                        className="px-3.5 py-2 text-red-600 hover:bg-red-50 rounded-lg text-xs font-semibold flex items-center gap-1.5"
                       >
-                        <CheckCircle className="h-3.5 w-3.5" /> Mark Completed
-                      </button>
-                    )}
-                    {project.status !== 'active' && (
-                      <button
-                        onClick={() => handleStatusToggle('active')}
-                        className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
-                      >
-                        Reopen as Active
-                      </button>
-                    )}
-                    {project.status !== 'archived' && (
-                      <button
-                        onClick={() => handleStatusToggle('archived')}
-                        className="px-3.5 py-2 border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold flex items-center gap-1.5"
-                      >
-                        <Archive className="h-3.5 w-3.5" /> Archive
+                        <Trash2 className="h-3.5 w-3.5" /> Delete Project
                       </button>
                     )}
                   </div>
-                  <button
-                    onClick={handleDeleteProject}
-                    className="px-3.5 py-2 text-red-600 hover:bg-red-50 rounded-lg text-xs font-semibold flex items-center gap-1.5"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> Delete Project
-                  </button>
-                </div>
+                )}
               </div>
 
               {/* Activity Feed */}
@@ -684,15 +708,17 @@ const ProjectDetails = () => {
                 <div>
                   <h3 className="text-lg font-bold text-gray-800">Team Members & Fair Contribution</h3>
                   <p className="text-xs text-gray-500">
-                    Automatically computed from hours logged and tasks completed in SQLite
+                    Automatically computed from hours logged and tasks completed in PostgreSQL
                   </p>
                 </div>
-                <button
-                  onClick={() => setShowMemberModal(true)}
-                  className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:from-blue-700 hover:to-emerald-700 flex items-center gap-1.5"
-                >
-                  <UserPlus className="h-4 w-4" /> Add Member
-                </button>
+                {canManageMembers && (
+                  <button
+                    onClick={() => setShowMemberModal(true)}
+                    className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:from-blue-700 hover:to-emerald-700 flex items-center gap-1.5"
+                  >
+                    <UserPlus className="h-4 w-4" /> Add Member
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -715,13 +741,15 @@ const ProjectDetails = () => {
                             <p className="text-xs text-gray-500">{member.role}</p>
                           </div>
                         </div>
-                        <button
-                          onClick={() => handleRemoveMember(member.id, member.name)}
-                          title="Remove member"
-                          className="text-slate-400 hover:text-red-500 p-1"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {canManageMembers && (
+                          <button
+                            onClick={() => handleRemoveMember(member.id, member.name)}
+                            title="Remove member"
+                            className="text-slate-400 hover:text-red-500 p-1"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
 
                       <div className="space-y-2.5">
@@ -749,18 +777,20 @@ const ProjectDetails = () => {
                             <p className="text-[11px] text-gray-500">Hours</p>
                           </div>
                         </div>
-                        <button
-                          onClick={() =>
-                            handleSendNudge(
-                              member.name,
-                              member.id,
-                              member.contributionPercentage < ideal * 0.6 ? 'reminder' : 'motivation'
-                            )
-                          }
-                          className="w-full mt-2 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <Send className="h-3 w-3" /> Send AI Nudge
-                        </button>
+                        {canSendNudge && (
+                          <button
+                            onClick={() =>
+                              handleSendNudge(
+                                member.name,
+                                member.id,
+                                member.contributionPercentage < ideal * 0.6 ? 'reminder' : 'motivation'
+                              )
+                            }
+                            className="w-full mt-2 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Send className="h-3 w-3" /> Send AI Nudge
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -778,7 +808,7 @@ const ProjectDetails = () => {
                     <h3 className="text-xl font-bold">Live Collaboration Insights</h3>
                   </div>
                   <p className="text-purple-100 text-sm">
-                    Calculated dynamically from real tasks, deadlines, hours logged, and team balance in SQLite.
+                    Calculated dynamically from real tasks, deadlines, hours logged, and team balance in PostgreSQL.
                   </p>
                 </div>
                 {insights && (
@@ -821,7 +851,7 @@ const ProjectDetails = () => {
                           >
                             <p className="font-semibold text-sm mb-1">{alert.title}</p>
                             <p className="text-xs leading-relaxed mb-2.5">{alert.message}</p>
-                            {alert.targetMemberName && (
+                            {canSendNudge && alert.targetMemberName && (
                               <button
                                 onClick={() =>
                                   handleSendNudge(

@@ -30,7 +30,7 @@ const AIAssistantButton: React.FC<AIAssistantButtonProps> = ({ projectData, cont
     {
       id: 'voice',
       label: 'Voice Assistant',
-      description: 'Speak or type questions backed by SQLite',
+      description: 'Speak or type questions backed by PostgreSQL',
       icon: <Headphones className="h-5 w-5" />,
       color: 'from-emerald-600 to-blue-600',
       onClick: () => {

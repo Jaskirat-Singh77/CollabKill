@@ -104,7 +104,7 @@ const CreateProject = () => {
             </div>
           </div>
           <div className="hidden sm:flex items-center gap-2 text-xs text-blue-700 bg-blue-50 px-3 py-1.5 rounded-full font-medium">
-            <Target className="h-3.5 w-3.5" /> Saved to SQLite
+            <Target className="h-3.5 w-3.5" /> Saved to PostgreSQL
           </div>
         </div>
       </header>

@@ -32,6 +32,23 @@ export interface ProjectMember {
   hoursLogged: number;
 }
 
+export type ProjectRole = 'professor' | 'owner' | 'member';
+
+export interface ProjectPermissions {
+  canViewProject: boolean;
+  canUpdateProject: boolean;
+  canDeleteProject: boolean;
+  canManageMembers: boolean;
+  canCreateTask: boolean;
+  canUpdateTask: boolean;
+  canDeleteTask: boolean;
+  canSendNudge: boolean;
+  canManageCollaboration: boolean;
+  canSubmitFeedback: boolean;
+  canGenerateReport: boolean;
+  canViewAdminOverview: boolean;
+}
+
 export interface Project {
   id: string;
   title: string;
@@ -45,6 +62,8 @@ export interface Project {
   status: 'active' | 'completed' | 'archived';
   createdAt: string;
   updatedAt?: string;
+  projectRole?: ProjectRole;
+  permissions?: ProjectPermissions;
 }
 
 export interface StickyNote {
@@ -100,12 +119,31 @@ export interface AINudge {
 export interface VoiceNote {
   id: string;
   projectId: string;
+  userId?: string | null;
   authorName: string;
   title: string;
   transcript: string;
   durationSeconds: number;
   audioData?: string | null;
   createdAt: string;
+}
+
+export interface AdminOverview {
+  stats: {
+    students: number;
+    totalProjects: number;
+    activeProjects: number;
+    overdueTasks: number;
+  };
+  recentActivity: Array<{
+    id: string;
+    projectId: string;
+    projectTitle: string;
+    userName: string;
+    action: string;
+    details: string;
+    createdAt: string;
+  }>;
 }
 
 export interface ActivityEntry {
