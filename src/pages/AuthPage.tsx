@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { Target, Mail, Lock, User, GraduationCap, Users, Sparkles, Database } from 'lucide-react';
+import { Target, Mail, Lock, User, GraduationCap, Users } from 'lucide-react';
 
 const AuthPage = () => {
   const [isLogin, setIsLogin] = useState(true);
@@ -51,21 +51,6 @@ const AuthPage = () => {
     }
   };
 
-  const handleDemoLogin = async (role: 'student' | 'professor') => {
-    setError('');
-    const email = role === 'student' ? 'alice@university.edu' : 'prof.miller@university.edu';
-    try {
-      await login(email, 'password123');
-      showToast(
-        role === 'student' ? 'Signed in as Demo Student (Alice Johnson)' : 'Signed in as Demo Professor (Prof. Miller)',
-        'success'
-      );
-      navigate('/dashboard');
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Demo login failed.');
-    }
-  };
-
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({
       ...formData,
@@ -98,46 +83,6 @@ const AuthPage = () => {
           <p className="text-sm text-gray-600">
             {isLogin ? 'Sign in to manage projects and track contributions' : 'Start collaborating fairly with your team'}
           </p>
-        </div>
-
-        {/* Instant Demo Access */}
-        <div className="mb-6 p-4 bg-gradient-to-r from-blue-50 to-emerald-50 rounded-xl border border-blue-100">
-          <div className="flex items-center justify-between mb-2.5">
-            <span className="text-xs font-semibold text-blue-800 flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5" />
-              Quick Demo Access
-            </span>
-            <span className="text-[11px] text-emerald-700 flex items-center gap-1 font-medium">
-              <Database className="h-3 w-3" /> PostgreSQL Ready
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => handleDemoLogin('student')}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white border border-blue-200 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-600 hover:text-white transition-all shadow-sm disabled:opacity-50"
-            >
-              <Users className="h-3.5 w-3.5" />
-              Student Demo
-            </button>
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => handleDemoLogin('professor')}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white border border-emerald-200 text-emerald-700 rounded-lg text-xs font-semibold hover:bg-emerald-600 hover:text-white transition-all shadow-sm disabled:opacity-50"
-            >
-              <GraduationCap className="h-3.5 w-3.5" />
-              Professor Demo
-            </button>
-          </div>
-        </div>
-
-        {/* Divider */}
-        <div className="relative flex py-1 items-center mb-5">
-          <div className="flex-grow border-t border-gray-200"></div>
-          <span className="flex-shrink mx-3 text-xs text-gray-400 uppercase tracking-wider">or with email</span>
-          <div className="flex-grow border-t border-gray-200"></div>
         </div>
 
         {/* Form */}
@@ -175,7 +120,7 @@ const AuthPage = () => {
               value={formData.email}
               onChange={handleInputChange}
               className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-sm"
-              placeholder="alice@university.edu"
+              placeholder="you@university.edu"
               required
             />
           </div>
@@ -240,11 +185,11 @@ const AuthPage = () => {
                     value={formData.professorCode}
                     onChange={handleInputChange}
                     className="w-full px-3.5 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 text-sm"
-                    placeholder="Required for faculty accounts"
+                    placeholder="Enter faculty access code"
                     required
                   />
                   <p className="text-[11px] text-gray-500 mt-1">
-                    Protects faculty privileges. You can also click Professor Demo above.
+                    Required to register a professor account. Contact your administrator for a code.
                   </p>
                 </div>
               )}

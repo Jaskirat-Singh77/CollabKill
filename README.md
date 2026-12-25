@@ -1,80 +1,88 @@
 # CollabKill — Fair Group Project Collaboration & Analytics
 
-CollabKill is a full-stack web platform that tracks real team contributions, coordinates tasks, and helps keep university group projects fair. It runs on **React 18 + TypeScript + Express + PostgreSQL**, with automatic schema initialization, demo seed data, collaboration tools, analytics, and voice-enabled AI assistants.
+CollabKill is a full-stack web platform that tracks real team contributions, coordinates tasks, and helps keep university group projects fair. Built with **React 18 + TypeScript + Express + PostgreSQL**, hardened with **Argon2id** password hashing, **HttpOnly** session cookies, **RBAC**, and strict input validation.
 
 ---
 
 ## Features
 
-- **Project & Team Management:** Create projects with customizable phases and deadlines, add/remove members, manage a 3-column Kanban board (`To Do` → `In Progress` → `Completed`), log hours, and automatically recalculate weighted contribution percentages in PostgreSQL.
-- **Role-Based Auth:** Sign up or sign in as a **Student** or **Professor** with **Argon2id** password hashing, secure **HttpOnly + SameSite=Lax** session cookies (SHA-256 hashed in DB), CSRF protection, rate limiting, and RBAC permission checks on every endpoint. Includes one-click Demo Login buttons after seeding.
-- **Live Collaboration Suite:** Persistent draggable whiteboard sticky notes, auto-refreshing team chat, shared Markdown-friendly specification doc with preview toggle, browser voice notes, and AI nudges.
-- **Analytics & Reports:** Portfolio analytics modal, team contribution bar/pie charts, individual member breakdown, anonymous peer feedback submission (sender identity is never stored), PDF export, and an interactive narrated summary presentation.
-- **AI Assistants:** Data-aware Briefing Agent and Voice Assistant backed by `/api/assistant/chat` using live PostgreSQL metrics. Supports typed and voice input, speaking aloud via browser Web Speech Synthesis (or ElevenLabs when configured).
+- **Project & Team Management:** Create projects with customizable phases and deadlines, manage a 3-column Kanban board (`To Do` → `In Progress` → `Completed`), log hours, and automatically recalculate weighted contribution percentages in PostgreSQL.
+- **Security & RBAC:**
+  - **Argon2id** password hashing (`64 MiB`, `t=3`, `p=1`) with automatic migration from legacy hashes.
+  - **Secure session cookies:** `HttpOnly; SameSite=Lax; Path=/api` (`Secure` automatically enabled in production/HTTPS), with only SHA-256 token digests stored in PostgreSQL.
+  - **Role-Based Access Control:** `student` vs `professor` global roles plus per-project `owner` / `member` / `professor` permissions enforced server-side on every endpoint. Professor signups require `PROFESSOR_SIGNUP_CODE`.
+  - **Hardening:** Parameterized SQL queries, UUID validation, strict CORS allowlist, CSRF header/origin checks, `helmet` security headers, rate limiting, and server-side API keys.
+- **Collaboration Suite:** Persistent draggable whiteboard sticky notes, auto-refreshing team chat, shared specification document with preview toggle, browser voice notes, and AI nudges.
+- **Analytics & Reports:** Portfolio analytics modal, team contribution charts, member grading breakdown, anonymous peer feedback (sender identity is never stored), PDF export, and an interactive narrated summary presentation.
+- **AI Assistants:** Data-aware Briefing Agent and Voice Assistant backed by `/api/assistant/chat` using live PostgreSQL metrics and browser Web Speech Synthesis (with optional server-side ElevenLabs TTS).
 
 ---
 
 ## Tech Stack
 
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, React Router, Framer Motion, Recharts, `lucide-react`, `html2pdf.js`
-- **Backend:** Node.js, Express, `pg` (`node-postgres`), `dotenv`
-- **Database:** External / hosted **PostgreSQL** (Neon, Supabase Postgres, Railway, Render, AWS RDS, or local Postgres)
+- **Backend:** Node.js (20+), Express, `pg`, `argon2`, `helmet`, `cookie-parser`, `express-rate-limit`, `dotenv`
+- **Database:** PostgreSQL (Supabase, Neon, Railway, Render, AWS RDS, or local Postgres)
 
 ---
 
-## Setup & Running Locally
+## Local Development
 
 ### 1. Install dependencies
 ```bash
 npm install
 ```
 
-### 2. Configure PostgreSQL
-Copy `.env.example` to `.env` and add your PostgreSQL connection string:
-
-```bash
-cp .env.example .env
-```
+### 2. Configure environment
+Copy `.env.example` to `.env` and set your PostgreSQL connection string:
 
 ```env
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
 PORT=3001
+PROFESSOR_SIGNUP_CODE=your-faculty-signup-code
 ```
 
-> SSL is enabled automatically for remote hosts and disabled for `localhost`/`127.0.0.1` (override anytime with `PGSSL=false` or `PGSSL=true`).
+> SSL is enabled automatically for remote hosts and disabled for `localhost`/`127.0.0.1` (override with `PGSSL=false` or `PGSSL=true`).
 
-### 3. Start the app
+### 3. Run
 ```bash
 npm run dev
 ```
-- **Frontend (Vite):** `http://localhost:5173`
-- **Backend API (Express + PostgreSQL):** `http://localhost:3001` (proxied via `/api`)
+- **Frontend:** `http://localhost:5173`
+- **Backend API:** `http://localhost:3001` (proxied via `/api`)
 
-On first startup, the server automatically creates all 13 PostgreSQL tables and seeds realistic demo projects and accounts.
-
-### Demo Accounts (auto-seeded)
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| **Student** | `alice@university.edu` | `password123` |
-| **Professor** | `prof.miller@university.edu` | `password123` |
-
-### Production Build
-```bash
-npm run build
-npm start
-```
-Express serves both the built `dist/` frontend and `/api/*` from `http://localhost:3001`.
+Tables are created automatically on first startup. Register your first account from `/auth` (use your `PROFESSOR_SIGNUP_CODE` to create a professor account).
 
 ---
 
-## Optional Server-Side AI Keys
+## Production Deployment
 
-All external keys stay on the server (never exposed to the browser):
+CollabKill runs as a **single full-stack Node.js service** — Express serves both the built `dist/` frontend and `/api/*` from the same origin, so `HttpOnly` cookies work cleanly with zero cross-origin friction.
 
+### Render (Blueprint included)
+1. Push the repository to GitHub (confirm `.env` is not committed).
+2. On [Render](https://render.com), choose **New + → Blueprint** (reads [render.yaml](render.yaml)) or **Web Service** with:
+   - **Build Command:** `npm ci && npm run build`
+   - **Start Command:** `npm start`
+   - **Health Check Path:** `/api/health`
+3. Set environment variables: `DATABASE_URL` (use Supabase's **Session pooler** URI on port `5432`), `CORS_ORIGIN` (your live `https://...` URL), and `PROFESSOR_SIGNUP_CODE`.
+
+### Docker (Railway / Fly.io / Cloud Run / VPS)
+```bash
+docker build -t collabkill .
+docker run -p 3001:3001 \
+  -e NODE_ENV=production \
+  -e DATABASE_URL="postgresql://..." \
+  -e CORS_ORIGIN="https://your-domain.com" \
+  -e PROFESSOR_SIGNUP_CODE="your-strong-code" \
+  collabkill
+```
+
+### Optional Server-Side AI Keys
 ```env
-ELEVENLABS_API_KEY=your_elevenlabs_key   # Upgrades TTS from browser voice to ElevenLabs
-TAVUS_API_KEY=your_tavus_key             # Upgrades interactive summary to Tavus video
-TAVUS_REPLICA_ID=r783537ef5              # Optional custom Tavus replica ID
+ELEVENLABS_API_KEY=your_elevenlabs_key
+TAVUS_API_KEY=your_tavus_key
+TAVUS_REPLICA_ID=r783537ef5
 ```
 
 ---
@@ -83,14 +91,14 @@ TAVUS_REPLICA_ID=r783537ef5              # Optional custom Tavus replica ID
 
 ```text
 server/
-├── db.js                  # PostgreSQL pool, schema migration, contribution engine & seed data
-└── index.js               # Express REST API, auth middleware, insights, AI chat & static serving
+├── db.js                  # PostgreSQL pool, Argon2id hashing, schema init & contribution engine
+└── index.js               # Express API, RBAC, cookies, Helmet, rate limiting & static serving
 src/
-├── types.ts               # Shared TypeScript interfaces
+├── types.ts
 ├── services/
-│   ├── api.ts             # Typed REST API client
-│   ├── speechSynthesisService.ts
-│   └── speechRecognitionService.ts
+│   ├── api.ts
+│   ├── speechRecognitionService.ts
+│   └── speechSynthesisService.ts
 ├── contexts/
 │   ├── AuthContext.tsx
 │   ├── ProjectContext.tsx

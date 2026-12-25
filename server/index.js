@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
 import {
+  pool,
   query,
   initDatabase,
   hashPassword,
@@ -1519,9 +1520,23 @@ app.use((err, _req, res, _next) => {
 async function start() {
   try {
     await initDatabase();
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`CollabKill API + PostgreSQL server running on http://localhost:${PORT}`);
     });
+
+    const shutdown = (signal) => {
+      console.log(`[CollabKill] Received ${signal}, shutting down gracefully...`);
+      server.close(async () => {
+        try {
+          await pool.end();
+        } finally {
+          process.exit(0);
+        }
+      });
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
   } catch (err) {
     console.error('[CollabKill] Failed to initialize PostgreSQL database:', err.message);
     process.exit(1);

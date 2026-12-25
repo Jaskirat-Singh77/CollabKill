@@ -23,9 +23,7 @@ const CreateProject = () => {
   const [deadline, setDeadline] = useState(defaultDeadline());
   const [phases, setPhases] = useState<string[]>(['Planning', 'Design', 'Development', 'Testing', 'Deployment']);
   const [newPhase, setNewPhase] = useState('');
-  const [members, setMembers] = useState<Array<{ name: string; email: string; role: string }>>([
-    { name: 'Bob Smith', email: 'bob@university.edu', role: 'Backend Developer' },
-  ]);
+  const [members, setMembers] = useState<Array<{ name: string; email: string; role: string }>>([]);
   const [memberDraft, setMemberDraft] = useState({ name: '', email: '', role: 'Team Member' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
