@@ -62,7 +62,7 @@ CollabKill runs as a **single full-stack Node.js service** — Express serves bo
 ### Render (Blueprint included)
 1. Push the repository to GitHub (confirm `.env` is not committed).
 2. On [Render](https://render.com), choose **New + → Blueprint** (reads [render.yaml](render.yaml)) or **Web Service** with:
-   - **Build Command:** `npm ci && npm run build`
+   - **Build Command:** `npm ci --include=dev && npm run build`
    - **Start Command:** `npm start`
    - **Health Check Path:** `/api/health`
 3. Set environment variables: `DATABASE_URL` (use Supabase's **Session pooler** URI on port `5432`), `CORS_ORIGIN` (your live `https://...` URL), and `PROFESSOR_SIGNUP_CODE`.
